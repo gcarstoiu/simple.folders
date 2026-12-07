@@ -15,7 +15,9 @@ const HARNESS_HOST = '10.0.0.10';
 
 function sf_containers_source(): array {
   $cts = harness_load();
-  $docker = (array)(json_decode((string)file_get_contents(HARNESS_FIXTURES), true)['docker'] ?? []);
+  $fixture = (array)json_decode((string)file_get_contents(HARNESS_FIXTURES), true);
+  $docker = (array)($fixture['docker'] ?? []);
+  $templates = (array)($fixture['templates'] ?? []);
 
   $idToName = [];
   foreach ($cts as $ct) $idToName[$ct['id']] = $ct['name'];
@@ -50,7 +52,8 @@ function sf_containers_source(): array {
       'template'  => '/boot/config/plugins/dockerMan/templates-user/my-'.$ct['name'].'.xml',
       'shell'     => 'sh',
       'labels'    => $raw['Labels'],
-    ] + sf_container_details($raw, $idToName, HARNESS_HOST);
+    ] + sf_container_links((array)($templates[$ct['name']] ?? []), $raw['Labels'])
+      + sf_container_details($raw, $idToName, HARNESS_HOST);
   }
   usort($out, fn($a, $b) => strnatcasecmp($a['name'], $b['name']));
   return $out;

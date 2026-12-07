@@ -151,6 +151,26 @@
     ]);
   }
 
+  /* A row that leaves the page: a real link, so it opens a new tab, can be
+   * copied, and sends no referrer (the server's own address). The site it
+   * goes to sits beside it. Closing waits until the click has opened it. */
+  function linkRow(glyph, text, url) {
+    var site = '';
+    try { site = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { /* shown without */ }
+    return U.el('a.sf-menu-item', {
+      href: url,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      title: url,
+      onClick: function () { setTimeout(M.close, 0); }
+    }, [
+      U.glyph(glyph, 'sf-ctm-ico'),
+      U.el('span.sf-menu-label', { text: text }),
+      site ? U.el('span.sf-ctm-site', { text: site }) : null,
+      U.glyph('out', 'sf-ctm-out')
+    ]);
+  }
+
   function busyNote() {
     return U.el('div.sf-ctm-busy', { role: 'note' }, [
       U.el('span.sf-mark.sf-mark-active', { 'aria-hidden': 'true' }),
@@ -423,6 +443,15 @@
     if (ct.template && typeof root.editContainer === 'function') {
       list.appendChild(listRow('edit', 'Edit container…', false, function () { root.editContainer(name, ct.template); }));
     }
+    /* The template's links, as Unraid's own menu ends with them; a row only
+     * for a link the container has. Not Docker actions, so a job leaves
+     * them on. */
+    var links = [
+      ct.project ? linkRow('project', 'Project page', ct.project) : null,
+      ct.support ? linkRow('support', 'Support', ct.support) : null
+    ].filter(Boolean);
+    if (links.length && list.firstChild) list.appendChild(U.el('div.sf-menu-divider', { role: 'separator' }));
+    links.forEach(function (row) { list.appendChild(row); });
     if (list.firstChild) pop.appendChild(list);
 
     pop.appendChild(detailsSection(ct));
@@ -725,7 +754,7 @@
   function popoverGroups(pop) {
     return Array.prototype.slice.call(pop.querySelectorAll('[data-sf-group]'))
       .map(function (node) {
-        return { node: node, items: Array.prototype.slice.call(node.querySelectorAll('button:not([disabled])')) };
+        return { node: node, items: Array.prototype.slice.call(node.querySelectorAll('button:not([disabled]), a[href]')) };
       })
       .filter(function (g) { return g.items.length; });
   }

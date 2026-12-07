@@ -50,7 +50,8 @@ Supports **Unraid 7.2 – 7.4**.
   health check, and how it last exited; restarting, unhealthy and error exits
   stand out in amber, on the row, its folder and the summary line. Also the
   image's version, the Compose stack it belongs to, its network and address,
-  and its start delay. Volume mappings, MAC and creation date are in its menu.
+  and its start delay. Volume mappings, MAC and creation date are in its menu,
+  with its Project page and Support links.
 - **Columns you choose.** Hide any column and put the rest in any order from
   the Columns list. The layout is saved on the server, so every device shows
   the same table.
