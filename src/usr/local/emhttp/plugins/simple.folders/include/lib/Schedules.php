@@ -198,16 +198,16 @@ function sf_schedule_decide(string $job, ?array $ct): array {
 /* Runs one job and returns what happened, one line per container.
  *
  *   $io['containers']()             -> [name => container]  (fresh each call)
- *   $io['docker'](action, id)       -> anything; the state afterwards decides
+ *   $io['docker'](action, id)       -> what Docker answered; the state
+ *                                      afterwards decides whether it worked
  *   $io['check']()                  -> runs Unraid's check for updates
  *   $io['update'](names)            -> runs Unraid's update_container
+ *   $io['notify'](subject, text)    -> one Unraid notification
  *   $io['log'](line)
  */
 function sf_schedule_run(string $job, ?string $name, array $schedules, array $io): array {
   $done = [];
   $say = function (string $line) use (&$done, $io) { $done[] = $line; $io['log']($line); };
-
-  if (!sf_schedule_ready($job)) { $say("$job: postponed"); return $done; }
 
   if ($job === 'update') {
     $names = array_keys(array_filter($schedules, fn($s) => !empty($s['update'])));
@@ -220,10 +220,18 @@ function sf_schedule_run(string $job, ?string $name, array $schedules, array $io
 
     $io['update']($due);
     $after = $io['containers']();
+    $failed = [];
     foreach ($due as $n) {
-      if (!isset($after[$n])) sf_schedule_failed($say, "auto-update: $n is missing after its update");
-      elseif ((int)($after[$n]['update'] ?? 0) === 1) sf_schedule_failed($say, "auto-update: $n did not update");
+      if (!isset($after[$n])) $failed[$n] = 'missing after its update';
+      elseif ((int)($after[$n]['update'] ?? 0) === 1) $failed[$n] = 'its new version did not install';
       else $say("auto-update: $n updated");
+    }
+    foreach ($failed as $n => $why) $say("auto-update: $n failed, $why");
+    if ($failed) {
+      $at = SF_SCHEDULE_UPDATE_AT;
+      sf_schedule_failed($io,
+        count($failed) === 1 ? array_key_first($failed)." did not update at $at" : count($failed)." containers did not update at $at",
+        implode('. ', array_map(fn($n, $why) => "$n: $why", array_keys($failed), $failed)).'.');
     }
     return $done;
   }
@@ -234,21 +242,38 @@ function sf_schedule_run(string $job, ?string $name, array $schedules, array $io
   [$action, $note] = sf_schedule_decide($job, $cts[$name] ?? null);
   if ($action === null) { $say("$job $name: $note"); return $done; }
 
-  $io['docker']($action, $cts[$name]['id']);
+  $answer = $io['docker']($action, $cts[$name]['id']);
+  $detail = sf_schedule_answer($answer);
   $state = $io['containers']()[$name]['state'] ?? 'missing';
   $want = $action === 'stop' ? 'stopped' : 'running';
-  if ($state === $want) $say("$name $note");
-  else sf_schedule_failed($say, "$job $name failed: it is $state");
+  /* A stop or start shows in the state. A restart leaves a container
+   * running either way, so for it Docker's answer decides too. */
+  if ($state === $want && ($action !== 'restart' || $detail === '')) { $say("$name $note"); return $done; }
+
+  $say("$job $name failed: it is $state");
+  $s = $schedules[$name];
+  $subject = [
+    'restart' => "$name did not restart at ".($s['restart']['time'] ?? ''),
+    'stop'    => "$name did not stop for its off hours at ".($s['off']['stop'] ?? ''),
+    'start'   => "$name did not start again at ".($s['off']['start'] ?? ''),
+  ][$job];
+  $text = $state === 'missing' ? 'Docker no longer lists it.' : "Docker reports it as $state.";
+  if ($detail !== '') $text .= " Docker answered: $detail";
+  sf_schedule_failed($io, $subject, $text);
   return $done;
 }
 
-/* Every job passes here first. The place for anything a job must wait for
- * before it acts; nothing is held back yet. */
-function sf_schedule_ready(string $job): bool {
-  return true;
+/* What Docker answered, when it was not plain success. Unraid's
+ * DockerClient returns true, or a text from its own table ("Server error",
+ * "No such container", "Error code 502"); an HTTP code is read the same way. */
+function sf_schedule_answer($answer): string {
+  if (is_string($answer)) return trim($answer);
+  if (is_int($answer) && $answer >= 400) return 'HTTP '.$answer;
+  return '';
 }
 
-/* Every failure passes here. Logged; the place for any further report. */
-function sf_schedule_failed(callable $say, string $line): void {
-  $say($line);
+/* A failed job, once: one Unraid notification, whatever failed in it.
+ * Nothing is sent for a job that worked. */
+function sf_schedule_failed(array $io, string $subject, string $text): void {
+  $io['notify']($subject, $text);
 }

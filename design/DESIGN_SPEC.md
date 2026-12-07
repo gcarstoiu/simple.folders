@@ -252,9 +252,21 @@ What runs, and when (`scripts/schedule.php`, from cron, one job at a time, serve
 
 Off hours act only at their two times: started by hand during them, a container stays
 on. A server that boots during off hours starts containers as autostart says. Every run
-writes what it did to the syslog. Not built: waiting for a parity check, a notification
-when a run fails, and going back to the old version when an update fails; the runner
-has one place for each (`sf_schedule_ready()`, `sf_schedule_failed()`).
+writes what it did to the syslog.
+
+A run that fails sends one Unraid notification (`notify`, importance warning, linked to
+`/Docker`), never one for a run that worked. Event "Simple Folders"; the subject names
+the container and the action, the description what Docker reported:
+
+| Failed | Subject | Description |
+|---|---|---|
+| Restart | "plex did not restart at 04:00" | "Docker reports it as running. Docker answered: Server error" |
+| Off hours, stop | "ollama did not stop for its off hours at 01:00" | "Docker reports it as running. …" |
+| Off hours, start | "ollama did not start again at 07:00" | "Docker reports it as stopped. …" |
+| Auto-update | "radarr did not update at 03:00", or "2 containers did not update at 03:00" | "radarr: its new version did not install." (one sentence per container) |
+
+Not built: going back to the old version when an update fails. A job does not wait for
+a parity check.
 
 ## 7. Bulk operation semantics
 

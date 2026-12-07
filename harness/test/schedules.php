@@ -127,20 +127,24 @@ function fake(array $cts, array $fail = []): object {
   $f->cts = $cts;
   $f->calls = [];
   $f->log = [];
+  $f->notes = [];
   $f->io = [
     'containers' => function () use ($f) { return $f->cts; },
     'docker' => function ($action, $id) use ($f, $fail) {
       $f->calls[] = "$action $id";
       foreach ($f->cts as $n => $ct) {
-        if ($ct['id'] !== $id || in_array($n, $fail, true)) continue;
+        if ($ct['id'] !== $id) continue;
+        if (in_array($n, $fail, true)) return 'refused';
         $f->cts[$n]['state'] = $action === 'stop' ? 'stopped' : 'running';
       }
+      return true;
     },
     'check' => function () use ($f) { $f->calls[] = 'check'; },
     'update' => function ($names) use ($f, $fail) {
       $f->calls[] = 'update '.implode(',', $names);
       foreach ($names as $n) if (!in_array($n, $fail, true)) $f->cts[$n]['update'] = 0;
     },
+    'notify' => function ($subject, $text) use ($f) { $f->notes[] = [$subject, $text]; },
     'log' => function ($line) use ($f) { $f->log[] = $line; },
   ];
   return $f;
@@ -155,6 +159,7 @@ check('restart, stop and start reach Docker and say what happened', function () 
   same(sf_schedule_run('start', 'ollama', $s, $f->io), ['ollama started after its off hours']);
   same($f->calls, ['restart a1', 'stop b2', 'start b2']);
   same(count($f->log), 3, 'every outcome is logged');
+  same($f->notes, [], 'nothing is sent when a job works');
 });
 
 check('a job that is not due anything leaves the container alone', function () {
@@ -163,12 +168,31 @@ check('a job that is not due anything leaves the container alone', function () {
   same(sf_schedule_run('restart', 'plex', $s, $f->io), ['restart plex: not running, so not restarted']);
   same(sf_schedule_run('restart', 'gone', $s, $f->io), ['restart gone: no longer scheduled, skipped']);
   same($f->calls, []);
+  same($f->notes, [], 'a job with nothing to do is not a failure');
 });
 
-check('a Docker call that leaves the wrong state is a failure', function () {
-  $f = fake(['plex' => ['id' => 'a1', 'state' => 'running']], ['plex']);
-  $s = ['plex' => ['off' => ['stop' => '01:00', 'start' => '07:00']]];
+check('a failed job sends one notification, naming the container, the action and what Docker said', function () {
+  $s = [
+    'plex'   => ['restart' => ['days' => [1], 'time' => '04:00'], 'off' => ['stop' => '01:00', 'start' => '07:00']],
+    'ollama' => ['off' => ['stop' => '01:00', 'start' => '08:00']],
+  ];
+  $f = fake(['plex' => ['id' => 'a1', 'state' => 'running'], 'ollama' => ['id' => 'b2', 'state' => 'stopped']], ['plex', 'ollama']);
   same(sf_schedule_run('stop', 'plex', $s, $f->io), ['stop plex failed: it is running']);
+  same(sf_schedule_run('restart', 'plex', $s, $f->io), ['restart plex failed: it is running']);
+  same(sf_schedule_run('start', 'ollama', $s, $f->io), ['start ollama failed: it is stopped']);
+  same($f->notes, [
+    ['plex did not stop for its off hours at 01:00', 'Docker reports it as running. Docker answered: refused'],
+    ['plex did not restart at 04:00', 'Docker reports it as running. Docker answered: refused'],
+    ['ollama did not start again at 08:00', 'Docker reports it as stopped. Docker answered: refused'],
+  ]);
+});
+
+check('what Docker answered goes into the notice only when it is an error', function () {
+  same(sf_schedule_answer(204), '');
+  same(sf_schedule_answer(true), '');
+  same(sf_schedule_answer(null), '');
+  same(sf_schedule_answer(500), 'HTTP 500');
+  same(sf_schedule_answer(' no such container '), 'no such container');
 });
 
 check('auto-update checks first and updates only what has a new version', function () {
@@ -180,13 +204,26 @@ check('auto-update checks first and updates only what has a new version', functi
   ];
   $s = ['plex' => ['update' => true], 'sonarr' => ['update' => true], 'radarr' => ['update' => true]];
   $f = fake($cts, ['radarr']);
-  same(sf_schedule_run('update', null, $s, $f->io), ['auto-update: plex updated', 'auto-update: radarr did not update']);
+  same(sf_schedule_run('update', null, $s, $f->io), ['auto-update: plex updated', 'auto-update: radarr failed, its new version did not install']);
   same($f->calls, ['check', 'update plex,radarr']);
+  same($f->notes, [['radarr did not update at 03:00', 'radarr: its new version did not install.']]);
 
   $f = fake(['sonarr' => ['id' => 'b2', 'state' => 'running', 'update' => 0]]);
   same(sf_schedule_run('update', null, ['sonarr' => ['update' => true]], $f->io), ['auto-update: sonarr up to date']);
   same($f->calls, ['check']);
   same(sf_schedule_run('update', null, [], $f->io), ['auto-update: no container is set to update itself']);
+  same($f->notes, [], 'nothing is sent when there was nothing to update');
+});
+
+check('one notification for an update run, however many containers failed in it', function () {
+  $cts = [
+    'plex'   => ['id' => 'a1', 'state' => 'running', 'update' => 1],
+    'radarr' => ['id' => 'c3', 'state' => 'running', 'update' => 1],
+  ];
+  $f = fake($cts, ['plex', 'radarr']);
+  $f->io['update'] = function ($names) use ($f) { unset($f->cts['plex']); };
+  sf_schedule_run('update', null, ['plex' => ['update' => true], 'radarr' => ['update' => true]], $f->io);
+  same($f->notes, [['2 containers did not update at 03:00', 'plex: missing after its update. radarr: its new version did not install.']]);
 });
 
 check('a saved column layout gets the Schedule column after Version', function () {
@@ -203,14 +240,19 @@ check('a saved column layout gets the Schedule column after Version', function (
  * ---------------------------------------------------------------- */
 $harness = dirname(__DIR__);
 $wipe = function () use ($harness) {
-  foreach (['containers.json', 'config/schedules.json', 'config/schedules.cron'] as $f) @unlink("$harness/state/$f");
+  foreach (['containers.json', 'config/schedules.json', 'config/schedules.cron', 'notifications.log', 'run/notified'] as $f) @unlink("$harness/state/$f");
 };
 $cli = function (string ...$args) use ($harness): int {
+  $env = 'HARNESS_LATENCY=0';
+  if ($args && strpos($args[0], 'HARNESS_FAIL=') === 0) $env .= ' HARNESS_FAIL='.escapeshellarg(substr(array_shift($args), 13));
   $cmd = escapeshellarg(PHP_BINARY).' -d auto_prepend_file='.escapeshellarg("$harness/test/cli-prepend.php")
        .' '.escapeshellarg(dirname($harness).'/src/usr/local/emhttp/plugins/simple.folders/scripts/schedule.php');
   foreach ($args as $a) $cmd .= ' '.escapeshellarg($a);
-  exec('HARNESS_LATENCY=0 '.$cmd.' 2>&1', $out, $code);
+  exec($env.' '.$cmd.' 2>&1', $out, $code);
   return $code;
+};
+$notices = function () use ($harness): array {
+  return array_map(fn($l) => json_decode($l, true), array_filter(explode("\n", (string)@file_get_contents("$harness/state/notifications.log"))));
 };
 $state = function (string $name) use ($harness): array {
   foreach (json_decode((string)@file_get_contents("$harness/state/containers.json"), true) ?: [] as $ct) {
@@ -244,6 +286,22 @@ check('the script updates only the containers set to, and only when there is an 
   same($state('sonarr')['update'], 0, 'sonarr updated');
   same($state('radarr')['update'], 0, 'radarr updated');
   same($state('homeassistant')['update'], 1, 'homeassistant is not set to update itself');
+});
+
+check('the script sends Unraid a warning when a job fails, and nothing when it works', function () use ($cli, $state, $notices) {
+  same($notices(), [], 'the jobs above all worked');
+  same($cli('stop', 'ollama'), 0);
+  same($cli('HARNESS_FAIL=ollama:start', 'start', 'ollama'), 0);
+  same($state('ollama')['state'], 'stopped', 'the failed start changed nothing');
+  same($notices(), [[
+    'event'       => 'Simple Folders',
+    'subject'     => 'ollama did not start again at 07:00',
+    'description' => 'Docker reports it as stopped. Docker answered: Error: simulated failure on start of ollama',
+    'importance'  => 'warning',
+    'link'        => '/Docker',
+  ]]);
+  same($cli('start', 'ollama'), 0);
+  same(count($notices()), 1, 'a start that works sends nothing');
 });
 
 check('the script refuses what it does not know', function () use ($cli) {

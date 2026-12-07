@@ -22,6 +22,7 @@ PHP_IMAGE="${PHP_IMAGE:-php:8.3-cli-alpine}"
 
 mkdir -p "$HARNESS/state"
 chmod +x "$HARNESS/mock/plugins/dynamix.docker.manager/scripts/update_container" 2>/dev/null || true
+chmod +x "$HARNESS/mock/webGui/scripts/notify" 2>/dev/null || true
 
 echo "simple.folders harness"
 echo "  url       http://localhost:$PORT/"

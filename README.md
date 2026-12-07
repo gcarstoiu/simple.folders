@@ -59,7 +59,8 @@ Supports **Unraid 7.2 – 7.4**.
   auto-update, which checks every night at 03:00 and updates the container
   when there is a new version. The Schedule column shows them, and a folder
   says how many of its containers have one. Cron runs them, so they work with
-  the page closed; what each run did goes to the syslog.
+  the page closed; what each run did goes to the syslog, and a run that fails
+  leaves a warning in Unraid's notifications.
 - **Columns you choose.** Hide any column and put the rest in any order from
   the Columns list. The layout is saved on the server, so every device shows
   the same table.
@@ -120,6 +121,7 @@ classes and acts through Unraid's own endpoints:
 | scheduled restart, stop and start | `DockerClient`'s own `restartContainer()`, `stopContainer()`, `startContainer()`, the calls behind `Events.php` |
 | scheduled auto-update | `include/DockerUpdate.php`, then `scripts/update_container` for the containers with an update |
 | running the schedules | cron: `schedules.cron` beside the folders, loaded by `update_cron`, as Unraid's `parse_cron_cfg()` does for its own jobs |
+| a schedule that failed | `webGui/scripts/notify`, one warning per failed run, linked to the Docker page |
 
 It deliberately does **not** parse the HTML that `include/DockerContainers.php`
 renders. That markup changed substantially between 7.2.1 and 7.4, and scraping

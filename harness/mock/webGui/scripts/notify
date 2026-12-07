@@ -1,0 +1,23 @@
+#!/usr/bin/env php
+<?PHP
+/* simple.folders harness - mock of Unraid's
+ * /usr/local/emhttp/webGui/scripts/notify
+ *
+ * Real usage:  notify -e event -s subject -d description
+ *                     -i normal|warning|alert -l link [-m message] [-x]
+ *
+ * Records each call as one JSON line in state/notifications.log, so the
+ * tests can see what would have reached Unraid's notifications.
+ *
+ * NOT part of the plugin package. Never shipped.
+ */
+$opts = getopt('e:s:d:i:l:m:r:xtb');
+$log = dirname(__DIR__, 3).'/state/notifications.log';
+@mkdir(dirname($log), 0755, true);
+file_put_contents($log, json_encode([
+  'event'       => $opts['e'] ?? 'Unraid Status',
+  'subject'     => $opts['s'] ?? 'Notification',
+  'description' => $opts['d'] ?? 'No description',
+  'importance'  => $opts['i'] ?? 'normal',
+  'link'        => $opts['l'] ?? '',
+], JSON_UNESCAPED_SLASHES)."\n", FILE_APPEND | LOCK_EX);

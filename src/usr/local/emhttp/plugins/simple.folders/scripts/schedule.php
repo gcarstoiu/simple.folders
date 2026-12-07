@@ -18,7 +18,8 @@
  * One job at a time: a job that falls due while another runs (a restart
  * during a long night of updates) waits for it, then runs.
  *
- * What each job did goes to the syslog, tagged simple.folders.
+ * What each job did goes to the syslog, tagged simple.folders. A job that
+ * failed also leaves one warning in Unraid's notifications.
  */
 
 /* Under /usr/local/emhttp, so the web server could reach it: refuse. */
@@ -74,12 +75,13 @@ sf_schedule_run($job, $name, sf_schedules_load(), [
   },
 
   /* The calls behind Unraid's own Start, Stop and Restart (Events.php).
-   * What they return differs between Unraid versions, so it is not used. */
+   * What they return differs between Unraid versions, so the state
+   * afterwards decides; the answer only goes into a failure's notice. */
   'docker' => function (string $action, string $id) {
     $client = new DockerClient();
-    if ($action === 'restart') $client->restartContainer($id);
-    elseif ($action === 'stop') $client->stopContainer($id);
-    elseif ($action === 'start') $client->startContainer($id);
+    if ($action === 'restart') return $client->restartContainer($id);
+    if ($action === 'stop') return $client->stopContainer($id);
+    return $client->startContainer($id);
   },
 
   /* Unraid's own Check for Updates, the endpoint the page posts to. */
@@ -92,6 +94,18 @@ sf_schedule_run($job, $name, sf_schedules_load(), [
   'update' => function (array $names) {
     $arg = implode('*', array_map('rawurlencode', $names));
     exec(escapeshellcmd(SF_DOCKER_MAN.'/scripts/update_container').' '.escapeshellarg($arg).' > /dev/null 2>&1');
+  },
+
+  /* A failed job: one warning in Unraid's notifications, linked to the
+   * Docker page. notify names its file after the event and the second, so
+   * two notices in the same second would be one: wait for the next. Jobs
+   * run one at a time, so this is the only writer. */
+  'notify' => function (string $subject, string $text) {
+    $mark = SF_RUN_DIR.'/notified';
+    if ((int)@file_get_contents($mark) >= time()) sleep(1);
+    exec(escapeshellcmd(SF_NOTIFY).' -e '.escapeshellarg('Simple Folders').' -s '.escapeshellarg($subject)
+        .' -d '.escapeshellarg($text).' -i warning -l '.escapeshellarg('/Docker').' > /dev/null 2>&1');
+    @file_put_contents($mark, (string)time());
   },
 
   'log' => function (string $line) { sf_log('schedule: '.$line); },

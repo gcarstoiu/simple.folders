@@ -35,6 +35,10 @@ defined('SF_UPDATE_CRON')     || define('SF_UPDATE_CRON', '/usr/local/sbin/updat
 defined('SF_SCHEDULE_SCRIPT') || define('SF_SCHEDULE_SCRIPT', '/usr/local/emhttp/plugins/'.SF_PLUGIN.'/scripts/schedule.php');
 defined('SF_PHP')             || define('SF_PHP', '/usr/bin/php');
 
+/* Unraid's notifications: notify -e event -s subject -d description
+ * -i normal|warning|alert -l link (webGui/scripts/notify). */
+defined('SF_NOTIFY')          || define('SF_NOTIFY', '/usr/local/emhttp/webGui/scripts/notify');
+
 /* Per-job scratch for update runs. Deliberately on tmpfs: a job that did not
  * finish before a reboot is meaningless. */
 defined('SF_RUN_DIR')    || define('SF_RUN_DIR', '/var/tmp/'.SF_PLUGIN);
