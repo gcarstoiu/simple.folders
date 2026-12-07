@@ -135,7 +135,8 @@
 .sf-root .sf-sch-error { padding: 0 20px 12px; }
 .sf-root .sf-sch-error:empty { display: none; }
 
-/* ---- times on a touch screen: a row per time, a wheel under it ---- */
+/* ---- times on a touch screen: a row per time, a wheel under it, both at
+ * the dialog's own text size ---- */
 .sf-root .sf-tw-group {
   border: 1px solid var(--sf-border-control); border-radius: 10px;
   background: var(--sf-bg-input);
@@ -144,13 +145,13 @@
 .sf-root .sf-tw-group > * + * { border-top: 1px solid var(--sf-border-row); }
 .sf-root .sf-tw-row {
   display: flex; align-items: center; gap: 10px;
-  width: 100%; min-height: 52px; padding: 0 14px;
+  width: 100%; min-height: 48px; padding: 0 14px;
   background: transparent; color: var(--sf-text); text-align: left;
 }
 .sf-root .sf-tw-row:hover,
 .sf-root .sf-tw-row.is-open { background: var(--sf-bg-hover-row); }
-.sf-root .sf-tw-label { flex: 1 1 auto; font-size: 15px; color: var(--sf-text-secondary); }
-.sf-root .sf-tw-value { font-size: 20px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sf-root .sf-tw-label { flex: 1 1 auto; font-size: var(--sf-fs-body); color: var(--sf-text-secondary); }
+.sf-root .sf-tw-value { font-size: var(--sf-fs-body); line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sf-root .sf-tw-row svg { flex: none; width: 18px; height: 18px; color: var(--sf-text-muted); }
 .sf-root .sf-tw-row.is-open .sf-tw-value,
 .sf-root .sf-tw-row.is-open svg { color: var(--sf-accent); }
@@ -158,19 +159,19 @@
 .sf-root .sf-tw-wheel {
   position: relative;
   display: grid; grid-template-columns: 1fr 20px 1fr; align-items: center;
-  padding: 0 28px;
+  padding: 0 40px;
   background: var(--sf-bg-well);
 }
 .sf-root .sf-tw-wheel[hidden] { display: none; }
 .sf-root .sf-tw-band {
-  position: absolute; left: 12px; right: 12px; top: 72px; height: 36px;
+  position: absolute; left: 12px; right: 12px; top: 64px; height: 32px;
   border-radius: 8px;
   background: var(--sf-accent-soft-bg);
   pointer-events: none;
 }
 .sf-root .sf-tw-col {
   position: relative;
-  height: 180px; overflow: hidden;
+  height: 160px; overflow: hidden;
   border-radius: 8px;
   touch-action: none; user-select: none; -webkit-user-select: none;
   cursor: grab;
@@ -179,17 +180,17 @@
 .sf-root .sf-tw-col:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: -2px; }
 .sf-root .sf-tw-track { display: flex; flex-direction: column; }
 .sf-root .sf-tw-i {
-  height: 36px;
+  height: 32px;
   display: grid; place-items: center;
-  font-size: 17px; font-variant-numeric: tabular-nums;
+  font-size: var(--sf-fs-body); font-variant-numeric: tabular-nums;
   color: var(--sf-text-dim);
 }
-.sf-root .sf-tw-i.is-near { font-size: 19px; color: var(--sf-text-muted); }
-.sf-root .sf-tw-i.is-cur { font-size: 22px; font-weight: 600; color: var(--sf-accent-soft-fg); }
+.sf-root .sf-tw-i.is-near { color: var(--sf-text-muted); }
+.sf-root .sf-tw-i.is-cur { font-size: 15px; font-weight: 600; color: var(--sf-accent-soft-fg); }
 .sf-root .sf-tw-colon {
   position: relative;
   text-align: center;
-  font-size: 20px; font-weight: 600; color: var(--sf-accent-soft-fg);
+  font-size: 15px; font-weight: 600; color: var(--sf-accent-soft-fg);
 }
 
 /* ---- the sheet: a schedule on a phone rises from the bottom ---- */

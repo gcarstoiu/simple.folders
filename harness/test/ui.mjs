@@ -1692,6 +1692,12 @@ const TESTS = [
       await page.click('[aria-label="Restart days"] ~ .sf-tw-group .sf-tw-row');
       ok(await page.$eval('.sf-tw-row.is-open', (r) => r.getAttribute('aria-expanded')) === 'true', 'the row opens its wheel');
       ok(await wheel(0) === '02 03 04 05 06' && await wheel(1) === '50 55 00 05 10', `wheels: ${await wheel(0)} / ${await wheel(1)}`);
+      const sizes = await page.evaluate(() => [
+        getComputedStyle(document.querySelector('.sf-tw-row.is-open .sf-tw-value')).fontSize,
+        getComputedStyle(document.querySelector('.sf-tw-wheel:not([hidden]) .sf-tw-i.is-cur')).fontSize,
+        getComputedStyle(document.querySelector('.sf-tw-wheel:not([hidden]) .sf-tw-i.is-near')).fontSize,
+        getComputedStyle(document.querySelector('.sf-sch-title')).fontSize].join());
+      ok(sizes === '14px,15px,14px,14px', `the wheel sits at the dialog's text size: ${sizes}`);
 
       /* A tap on a number picks it. */
       const item = async (col, o) => (await page.$$('.sf-tw-wheel:not([hidden]) .sf-tw-col'))[col].$(`.sf-tw-i[data-o="${o}"]`);

@@ -258,8 +258,9 @@ Times: on a desktop, the browser's own time field. Where the screen is 560px or
 narrower, or the pointer is a finger (`pointer: coarse`), each time is a row instead
 ("Time", "04:00" and a clock), the times of one part sharing a box. A tap opens a wheel
 under the row, closing any other: hours and minutes, five of each in view, the picked
-one on an accent band; minutes in fives (a minute set elsewhere, say 07, stays, between
-05 and 10). It turns by a finger's drag (one step per 36px row), the mouse wheel, or
+one on an accent band, all at the dialog's text size (14px, the picked one 15px, 32px
+rows; the row's time 14px); minutes in fives (a minute set elsewhere, say 07, stays,
+between 05 and 10). It turns by a finger's drag (one step per row), the mouse wheel, or
 the arrow keys on a focused column (each a spinbutton); a tap on a number picks it.
 Hours and minutes wrap around.
 
