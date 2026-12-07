@@ -54,6 +54,9 @@
   </Overview>
 
   <Changes>
+### 2026.12.07b
+- Folder schedules, auto-update on chosen days and time, and a time wheel on phones.
+
 ### 2026.12.07a
 - Container schedules: restart on chosen days, daily off hours and auto-update at night.
 

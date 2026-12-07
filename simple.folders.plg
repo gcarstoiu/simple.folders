@@ -7,8 +7,8 @@
 <!ENTITY plugdir   "/usr/local/emhttp/plugins/&name;">
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version   "2026.12.07a">
-<!ENTITY md5       "e3847e870f62d59b320f672870aab493">
+<!ENTITY version   "2026.12.07b">
+<!ENTITY md5       "5ef77c8e4a40dd9ff570afa86e3250a3">
 ]>
 
 <PLUGIN name="&name;"
@@ -21,6 +21,15 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.07b
+- Folder schedules, from Schedule in a folder's menu: restart, off hours and
+  auto-update for its containers, in the folder's start order. Any container
+  can be switched off there to keep its own schedule instead.
+- Auto-update runs on the days and at the time you pick, as Restart does.
+  An auto-update set before keeps running every day at 03:00.
+- On a phone, times are set on a wheel, and a schedule opens as a panel from
+  the bottom of the screen.
+
 ###2026.12.07a
 - Container schedules, from Schedule in a container's menu: restart on the
   days you pick, off hours (stopped every day at one time, started again at
