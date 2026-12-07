@@ -29,6 +29,7 @@
   var COLUMNS = {
     status:    { label: 'Status',         px: 150 },
     version:   { label: 'Version',        px: 150 },
+    schedule:  { label: 'Schedule',       px: 240 },
     network:   { label: 'Network',        px: 150 },
     cport:     { label: 'Container Port', px: 112 },
     lan:       { label: 'LAN IP:Port',    px: 150 },
@@ -421,6 +422,12 @@
         : U.el('span.sf-muted', { text: 'Up to date' })
     ]);
 
+    /* How many members have a schedule; each member's own is on its row. */
+    var scheduled = S.scheduledCount(folder);
+    cells.schedule = scheduled
+      ? U.el('div.sf-cell', null, [U.el('span.sf-muted', { text: scheduled + ' scheduled' })])
+      : U.el('div.sf-cell.sf-mono.sf-muted', { text: '—' });
+
     /* A folder has no network or address of its own. CPU and memory are
      * sums, which R.updateLive() patches in place. */
     cells.network = U.el('div.sf-cell.sf-mono.sf-muted', { text: '—' });
@@ -561,6 +568,7 @@
       : U.el('span.sf-muted', { text: 'Up to date' })
     ]);
 
+    cells.schedule = scheduleCell(ct);
     cells.network = networkCell(ct);
     cells.cport = portCell(ct.ports && ct.ports.internal);
     cells.lan = portCell(ct.ports && ct.ports.external);
@@ -586,6 +594,22 @@
 
     appendCells(row, cells, keys);
     return row;
+  }
+
+  /* Restart, off hours and auto-update as chips; set from the popover's
+   * Schedule… (schedule.js). */
+  function scheduleCell(ct) {
+    var view = SF.store.scheduleView(ct.name);
+    if (!view.any) return U.el('div.sf-cell.sf-mono.sf-muted', { text: '—' });
+    return U.el('div.sf-cell.sf-sched-chips', null, [
+      view.restart ? schedChip('restart', view.restart, 'Restarts') : null,
+      view.off ? schedChip('power', view.off, 'Off hours') : null,
+      view.update ? schedChip('download', 'Auto-update', 'Updates itself at night, at ' + SF.store.state.updateAt) : null
+    ]);
+  }
+
+  function schedChip(glyph, text, title) {
+    return U.el('span.sf-sched-chip', { title: title }, [U.glyph(glyph), U.el('span', { text: text })]);
   }
 
   /* The container's main network and its address on it. A container that

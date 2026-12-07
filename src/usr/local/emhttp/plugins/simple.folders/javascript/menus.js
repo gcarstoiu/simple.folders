@@ -443,6 +443,12 @@
     if (ct.template && typeof root.editContainer === 'function') {
       list.appendChild(listRow('edit', 'Edit container…', false, function () { root.editContainer(name, ct.template); }));
     }
+    /* Restart, off hours and auto-update, with what is set beside it. Not a
+     * Docker action - it only saves a schedule - so a job leaves it on. */
+    var schedRow = listRow('clock', 'Schedule…', false, function () { SF.schedule.open(ct); });
+    var hint = S.scheduleView(name).hint;
+    if (hint) schedRow.appendChild(U.el('span.sf-menu-hint', { text: hint }));
+    list.appendChild(schedRow);
     /* The template's links, as Unraid's own menu ends with them; a row only
      * for a link the container has. Not Docker actions, so a job leaves
      * them on. */

@@ -7,8 +7,8 @@
 <!ENTITY plugdir   "/usr/local/emhttp/plugins/&name;">
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version   "2026.12.07">
-<!ENTITY md5       "ebb166eef1879392070292436d77b05a">
+<!ENTITY version   "2026.12.07a">
+<!ENTITY md5       "e3847e870f62d59b320f672870aab493">
 ]>
 
 <PLUGIN name="&name;"
@@ -21,6 +21,12 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.07a
+- Container schedules, from Schedule in a container's menu: restart on the
+  days you pick, off hours (stopped every day at one time, started again at
+  another) and auto-update at night. A new Schedule column shows them, and a
+  scheduled run that fails leaves a warning in Unraid's notifications.
+
 ###2026.12.07
 - Container menu: Project page and Support links, as on Unraid's own Docker
   page, each when the container's template has it. Without a template link,
@@ -224,6 +230,10 @@ fi
 [ -f &cfgdir;/folders.json ] || echo '{"version":1,"folders":[]}' &gt; &cfgdir;/folders.json
 chmod 0644 &cfgdir;/folders.json
 
+# Container schedules run from cron; write their lines again from
+# schedules.json (on a boot, an upgrade or a reinstall).
+[ -f &cfgdir;/schedules.json ] &amp;&amp; /usr/bin/php -f &plugdir;/scripts/schedule.php cron
+
 # keep only the package matching this version
 for f in &cfgdir;/&name;-*.txz; do
   [ "$f" = "&cfgdir;/&name;-&version;.txz" ] || rm -f "$f"
@@ -247,15 +257,18 @@ echo ""
 </FILE>
 
 <!--
-  Uninstall. Folder definitions on the flash drive are kept on purpose so a
-  reinstall restores them; remove &cfgdir; by hand to erase them.
+  Uninstall. Folder definitions and schedules on the flash drive are kept on
+  purpose so a reinstall restores them; remove &cfgdir; by hand to erase them.
 -->
 <FILE Run="/bin/bash" Method="remove">
 <INLINE>
+# The schedules stop with the plugin: Unraid reloads cron after a removal,
+# and without this file their lines are gone. schedules.json is kept.
+rm -f &cfgdir;/schedules.cron
 removepkg &name;-&version;
 rm -rf &plugdir;
 echo ""
-echo " &name; removed. Folder definitions kept in &cfgdir;"
+echo " &name; removed. Folder definitions and schedules kept in &cfgdir;"
 echo " Delete that directory to erase them."
 echo ""
 </INLINE>

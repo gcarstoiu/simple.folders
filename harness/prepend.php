@@ -76,6 +76,11 @@ define('SF_DOCKER_MAN',          $harness.'/mock/plugins/dynamix.docker.manager'
 define('SF_DOCKER_MAN_AUTOSTART',$harness.'/state/unraid-autostart');
 define('SF_USER_PREFS',          $harness.'/state/userprefs.cfg');
 define('SF_CONTAINER_SOURCE',    $harness.'/mock/container_source.php');
+/* No cron here: the cron lines are written to state/config/schedules.cron,
+ * where the tests read them, and nothing loads them. */
+define('SF_UPDATE_CRON',         '');
+/* Notifications go to state/notifications.log instead. */
+define('SF_NOTIFY',              $harness.'/mock/webGui/scripts/notify');
 
 /* Icon catalogues served locally, so a test never depends on the real CDNs
  * being reachable. Same shape as production: an index URL plus a base the
@@ -101,4 +106,8 @@ define('SF_ICON_SOURCES', [
 if (!is_file(SF_CONFIG_DIR.'/folders.json')) {
   @mkdir(SF_CONFIG_DIR.'/icons', 0755, true);
   @copy($harness.'/fixtures/folders.json', SF_CONFIG_DIR.'/folders.json');
+}
+if (!is_file(SF_CONFIG_DIR.'/schedules.json')) {
+  @mkdir(SF_CONFIG_DIR, 0755, true);
+  @copy($harness.'/fixtures/schedules.json', SF_CONFIG_DIR.'/schedules.json');
 }

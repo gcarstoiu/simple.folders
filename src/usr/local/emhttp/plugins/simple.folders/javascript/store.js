@@ -20,7 +20,10 @@
   var liveListeners = [];
 
   /* Today's column order; the keys match SF_COLUMN_KEYS in lib/Columns.php. */
-  var COLUMN_KEYS = ['status', 'version', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart'];
+  var COLUMN_KEYS = ['status', 'version', 'schedule', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart'];
+
+  /* ISO weekdays, as lib/Schedules.php stores them: 1 = Monday. */
+  var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   /* A layout change waiting to be saved, or on its way. While one is, a
    * refresh must not put the old layout back. */
@@ -42,6 +45,11 @@
     /* Which columns show and in what order, from the server (lib/Columns.php).
      * Container and the row menu are not listed: they never move or hide. */
     columns: { order: COLUMN_KEYS.slice(), hidden: [] },
+
+    /* Restart, off hours and auto-update by container name, and the time
+     * auto-updates run (lib/Schedules.php). */
+    schedules: {},
+    updateAt: '03:00',
 
     filter: '',
     classic: U.pref.get('classic', false),
@@ -76,6 +84,8 @@
       state.order      = payload.order || [];
       state.stats      = payload.stats || state.stats;
       if (payload.columns && !columnsSave.pending) state.columns = cleanColumns(payload.columns);
+      state.schedules  = payload.schedules || {};
+      state.updateAt   = payload.updateAt || state.updateAt;
       state.loaded     = true;
       state.error      = null;
 
@@ -313,6 +323,39 @@
 
     resetColumns: function () { S.setColumns(COLUMN_KEYS.slice(), []); },
 
+    /* ------------------------------------------------------------------
+     * Schedules
+     * ---------------------------------------------------------------- */
+    schedule: function (name) { return state.schedules[name] || null; },
+
+    setSchedules: function (map) { state.schedules = map || {}; S.emit(); },
+
+    /* What a container's schedule says, as the chips and the popover show
+     * it: "Mon, Thu 04:00", "Off 01:00–07:00", "Auto-update". */
+    scheduleView: function (name) {
+      var s = S.schedule(name) || {};
+      var restart = null;
+      if (s.restart && s.restart.days && s.restart.days.length) {
+        var days = s.restart.days;
+        var when = days.length === 7 ? 'Daily'
+          : days.join() === '1,2,3,4,5' ? 'Mon–Fri'
+          : days.map(function (d) { return DAYS[d - 1]; }).join(', ');
+        restart = when + ' ' + s.restart.time;
+      }
+      var off = s.off ? 'Off ' + s.off.stop + '–' + s.off.start : null;
+      var update = !!s.update;
+      return {
+        restart: restart, off: off, update: update,
+        any: !!(restart || off || update),
+        hint: restart || off || (update ? 'Auto-update' : '')
+      };
+    },
+
+    /* How many of a folder's members have a schedule. */
+    scheduledCount: function (folder) {
+      return S.members(folder).filter(function (ct) { return S.scheduleView(ct.name).any; }).length;
+    },
+
     setBusy: function (name, label) {
       if (label) state.busy[name] = label; else delete state.busy[name];
       S.emit();
@@ -351,14 +394,19 @@
     }
   };
 
-  /* Known keys only, each once, anything missing appended - the same rule as
-   * sf_columns_clean() on the server. */
+  /* Known keys only, each once; anything missing goes in after the column
+   * it follows in COLUMN_KEYS - the same rule as sf_columns_clean() on the
+   * server. */
   function cleanColumns(raw) {
     var order = [], hidden = [];
     (raw.order || []).forEach(function (k) {
       if (COLUMN_KEYS.indexOf(k) !== -1 && order.indexOf(k) === -1) order.push(k);
     });
-    COLUMN_KEYS.forEach(function (k) { if (order.indexOf(k) === -1) order.push(k); });
+    COLUMN_KEYS.forEach(function (k, i) {
+      if (order.indexOf(k) !== -1) return;
+      var at = i === 0 ? -1 : order.indexOf(COLUMN_KEYS[i - 1]);
+      order.splice(at + 1, 0, k);
+    });
     (raw.hidden || []).forEach(function (k) {
       if (COLUMN_KEYS.indexOf(k) !== -1 && hidden.indexOf(k) === -1) hidden.push(k);
     });

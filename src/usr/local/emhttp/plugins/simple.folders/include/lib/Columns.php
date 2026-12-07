@@ -18,8 +18,8 @@ require_once __DIR__.'/Paths.php';
 require_once __DIR__.'/Guard.php';
 
 /* Today's order. A key missing from a saved layout - a column added by a
- * later release - is appended in this order, shown. */
-const SF_COLUMN_KEYS = ['status', 'version', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart'];
+ * later release - is shown, placed after the column it follows here. */
+const SF_COLUMN_KEYS = ['status', 'version', 'schedule', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart'];
 
 function sf_columns_default(): array {
   return ['order' => SF_COLUMN_KEYS, 'hidden' => []];
@@ -32,14 +32,18 @@ function sf_columns_load(): array {
   return sf_columns_clean((array)($raw['order'] ?? []), (array)($raw['hidden'] ?? []));
 }
 
-/* Known keys only, each once; anything missing joins the end. */
+/* Known keys only, each once; anything missing goes in after the column it
+ * follows in SF_COLUMN_KEYS (first, when that is missing too). The same rule
+ * as cleanColumns() in store.js. */
 function sf_columns_clean(array $order, array $hidden): array {
   $clean = [];
   foreach ($order as $key) {
     if (in_array($key, SF_COLUMN_KEYS, true) && !in_array($key, $clean, true)) $clean[] = $key;
   }
-  foreach (SF_COLUMN_KEYS as $key) {
-    if (!in_array($key, $clean, true)) $clean[] = $key;
+  foreach (SF_COLUMN_KEYS as $i => $key) {
+    if (in_array($key, $clean, true)) continue;
+    $at = $i === 0 ? false : array_search(SF_COLUMN_KEYS[$i - 1], $clean, true);
+    array_splice($clean, $at === false ? 0 : $at + 1, 0, [$key]);
   }
 
   $off = [];

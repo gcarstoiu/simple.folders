@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "containers": {
+    "homeassistant": { "restart": { "days": [1, 2, 3, 4, 5, 6, 7], "time": "05:30" } },
+    "ollama":        { "off": { "stop": "01:00", "start": "07:00" } },
+    "plex":          { "restart": { "days": [1, 4], "time": "04:00" }, "update": true },
+    "radarr":        { "update": true },
+    "sonarr":        { "update": true }
+  }
+}

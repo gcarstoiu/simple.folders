@@ -12,7 +12,7 @@
  * NOT part of the plugin package. Never shipped.
  */
 import puppeteer from 'puppeteer-core';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -1354,7 +1354,7 @@ const TESTS = [
     await fresh();
     const heads = await page.$$eval('.sf-row-head .sf-cell', (n) => n.map((x) => x.textContent.trim()));
     const at = heads.indexOf('Network');
-    ok(at === heads.indexOf('Version') + 1, `Network should follow Version: ${JSON.stringify(heads)}`);
+    ok(at === heads.indexOf('Schedule') + 1, `Network should follow Schedule: ${JSON.stringify(heads)}`);
 
     const cell = (n) => page.$eval(`.sf-row-ct[data-container="${n}"]`, (r, i) => {
       const c = r.children[i];
@@ -1373,6 +1373,176 @@ const TESTS = [
     ok(await label('mariadb') === 'On · 15 s', `mariadb: ${await label('mariadb')}`);
     ok(await label('redis') === 'On', `redis: ${await label('redis')}`);
     ok(await label('immich') === 'Off', `immich: ${await label('immich')}`);
+  }),
+
+  /* ---------------------------------------------------------------------
+   * Container schedules (fixtures/schedules.json): plex restarts Mon and
+   * Thu at 04:00 and updates itself, homeassistant restarts daily at 05:30,
+   * ollama is off from 01:00 to 07:00, sonarr and radarr update themselves.
+   * ------------------------------------------------------------------- */
+  t('the Schedule column shows each container\'s schedule, and folders count them', async () => {
+    await fresh();
+    const col = (await page.$$eval('.sf-row-head .sf-cell', (n) => n.map((x) => x.textContent.trim()))).indexOf('Schedule');
+    ok(col === 4, `Schedule should follow Version, at cell ${col}`);
+    const cell = (sel) => page.$eval(sel, (r, i) => [...r.children[i].querySelectorAll('.sf-sched-chip')].map((c) => c.textContent.trim()).join('|') || r.children[i].textContent.trim(), col);
+
+    const want = {
+      plex: 'Mon, Thu 04:00|Auto-update',
+      homeassistant: 'Daily 05:30',
+      ollama: 'Off 01:00–07:00',
+      sonarr: 'Auto-update',
+      qbittorrent: '—'
+    };
+    for (const [name, chips] of Object.entries(want)) {
+      const got = await cell(`.sf-row-ct[data-container="${name}"]`);
+      ok(got === chips, `${name}: "${got}", wanted "${chips}"`);
+    }
+    for (const [id, n] of [['f-media', '3 scheduled'], ['f-home', '1 scheduled'], ['f-ai', '1 scheduled']]) {
+      const got = await cell(`.sf-row-folder[data-folder="${id}"]`);
+      ok(got === n, `${id}: "${got}"`);
+    }
+    const widths = await page.$$eval('.sf-row-head, .sf-row-folder, .sf-row-ct', (rows) => [...new Set(rows.map((r) => r.children.length))]);
+    ok(widths.length === 1, `every row should have as many cells as the header: ${JSON.stringify(widths)}`);
+    await shot('29-schedule-column');
+  }),
+
+  t('Schedule… opens from the row icon, its ⋮ and a folded strip icon', async () => {
+    const schedule = async () => {
+      await page.waitForSelector('.sf-ctm', { timeout: 3000 });
+      const row = await page.evaluate(() => {
+        const b = [...document.querySelectorAll('.sf-ctm-list .sf-menu-item')].find((n) => n.querySelector('.sf-menu-label').textContent === 'Schedule…');
+        return b ? (b.querySelector('.sf-menu-hint') || {}).textContent || '' : null;
+      });
+      ok(row === 'Mon, Thu 04:00', `Schedule… should be there with plex's restart beside it, got ${JSON.stringify(row)}`);
+      await clickButton('.sf-ctm-list', 'Schedule…Mon, Thu 04:00');
+      await page.waitForSelector('.sf-dialog .sf-sch', { timeout: 3000 });
+      ok(await text('.sf-dialog-title') === 'plex', 'the dialog is for plex');
+      ok(await count('.sf-ctm') === 0, 'the popover closes first');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+    };
+
+    await fresh();
+    await page.click('.sf-row-ct[data-container="plex"] .sf-ct-icon');
+    await schedule();
+    ok(await page.evaluate(() => document.activeElement.classList.contains('sf-ct-icon')), 'Escape should hand focus back to the row icon');
+
+    await page.click('.sf-row-ct[data-container="plex"] .sf-kebab');
+    await schedule();
+
+    await fresh('&folded=all');
+    await page.click('.sf-row-folder[data-folder="f-media"] .sf-strip-btn');
+    await schedule();
+  }),
+
+  t('the schedule dialog saves restart, off hours and auto-update', async () => {
+    await fresh();
+    await page.click('.sf-row-ct[data-container="qbittorrent"] .sf-kebab');
+    await page.waitForSelector('.sf-ctm', { timeout: 3000 });
+    await clickButton('.sf-ctm-list', 'Schedule…');
+    await page.waitForSelector('.sf-dialog .sf-sch', { timeout: 3000 });
+
+    const switches = () => page.$$eval('.sf-sch .sf-switch', (n) => n.map((s) => s.getAttribute('aria-pressed')));
+    ok(JSON.stringify(await switches()) === '["false","false","false"]', 'nothing is on for qbittorrent');
+    ok(await count('.sf-sch-sub:not([hidden])') === 0, 'what each part needs stays hidden while it is off');
+    ok(await page.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Restart on a schedule', 'focus starts on the first switch');
+
+    await page.click('[aria-label="Restart on a schedule"]');
+    const pressed = () => page.$$eval('.sf-sch-day[aria-pressed="true"]', (n) => n.map((b) => b.textContent));
+    ok(JSON.stringify(await pressed()) === '["Su"]', `a new restart starts on Sunday: ${JSON.stringify(await pressed())}`);
+    await page.click('[aria-label="Monday"]');
+    await page.click('[aria-label="Wednesday"]');
+    const setTime = (label, value) => page.evaluate((l, v) => {
+      const input = [...document.querySelectorAll('.sf-sch-field')].find((f) => f.firstChild.textContent === l).querySelector('input');
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, label, value);
+    await setTime('Time', '02:30');
+
+    await page.click('[aria-label="Turn off for some hours"]');
+    await setTime('Stop at', '00:30');
+    await setTime('Start at', '06:00');
+    await page.click('[aria-label="Update automatically"]');
+    await settle();
+    await shot('30-schedule-dialog');
+
+    await clickButton('.sf-dialog-foot', 'Save');
+    await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+
+    const chips = await page.$$eval('.sf-row-ct[data-container="qbittorrent"] .sf-sched-chip', (n) => n.map((c) => c.textContent));
+    ok(JSON.stringify(chips) === '["Mon, Wed, Sun 02:30","Off 00:30–06:00","Auto-update"]', `chips were ${JSON.stringify(chips)}`);
+    ok(await page.$eval('.sf-row-folder[data-folder="f-media"]', (r) => r.textContent.includes('4 scheduled')), 'Media should count it');
+
+    const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+    ok(JSON.stringify(data.schedules.qbittorrent) === JSON.stringify({
+      restart: { days: [1, 3, 7], time: '02:30' }, off: { stop: '00:30', start: '06:00' }, update: true
+    }), `stored as ${JSON.stringify(data.schedules.qbittorrent)}`);
+
+    const cron = readFileSync(join(HERE, '../state/config/schedules.cron'), 'utf8');
+    const script = "/usr/bin/php -f '/usr/local/emhttp/plugins/simple.folders/scripts/schedule.php'";
+    for (const line of [
+      `30 2 * * 0,1,3 ${script} 'restart' 'qbittorrent' > /dev/null 2>&1`,
+      `30 0 * * * ${script} 'stop' 'qbittorrent' > /dev/null 2>&1`,
+      `0 6 * * * ${script} 'start' 'qbittorrent' > /dev/null 2>&1`,
+      `0 3 * * * ${script} 'update' > /dev/null 2>&1`
+    ]) ok(cron.split('\n').includes(line), `cron should have: ${line}\n${cron}`);
+    ok(cron.split('\n').filter((l) => l.includes("'update'")).length === 1, 'one line runs every auto-update');
+  }),
+
+  t('Cancel keeps a schedule, a bad one is refused, and an empty one removes it', async () => {
+    await fresh();
+    const open = async () => {
+      await page.click('.sf-row-ct[data-container="plex"] .sf-kebab');
+      await page.waitForSelector('.sf-ctm', { timeout: 3000 });
+      await clickButton('.sf-ctm-list', 'Schedule…Mon, Thu 04:00');
+      await page.waitForSelector('.sf-dialog .sf-sch', { timeout: 3000 });
+    };
+    const chips = () => page.$$eval('.sf-row-ct[data-container="plex"] .sf-sched-chip', (n) => n.map((c) => c.textContent).join('|'));
+
+    await open();
+    await page.click('[aria-label="Update automatically"]');
+    await clickButton('.sf-dialog-foot', 'Cancel');
+    await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+    ok(await chips() === 'Mon, Thu 04:00|Auto-update', `Cancel changed the schedule: ${await chips()}`);
+
+    await open();
+    await page.click('[aria-label="Turn off for some hours"]');
+    await page.evaluate(() => {
+      for (const input of document.querySelectorAll('.sf-sch-pair input')) {
+        input.value = '05:00';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    await clickButton('.sf-dialog-foot', 'Save');
+    await page.waitForFunction(() => /different start time/.test((document.querySelector('.sf-sch-error') || {}).textContent || ''), { timeout: 3000 });
+    ok(await count('.sf-dialog') === 1, 'the dialog stays open to be fixed');
+
+    await page.click('[aria-label="Turn off for some hours"]');
+    await page.click('[aria-label="Restart on a schedule"]');
+    await page.click('[aria-label="Update automatically"]');
+    await clickButton('.sf-dialog-foot', 'Save');
+    await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+    ok(await page.$eval('.sf-row-ct[data-container="plex"]', (r) => !r.querySelector('.sf-sched-chip')), 'plex should have no schedule left');
+    const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+    ok(!('plex' in data.schedules), 'plex should be gone from the stored schedules');
+    ok(await page.$eval('.sf-row-folder[data-folder="f-media"]', (r) => r.textContent.includes('2 scheduled')), 'Media should count one fewer');
+  }),
+
+  t('the schedule dialog follows Unraid\'s light themes', async () => {
+    await fresh('&theme=white');
+    await page.click('.sf-row-ct[data-container="plex"] .sf-kebab');
+    await page.waitForSelector('.sf-ctm', { timeout: 3000 });
+    await clickButton('.sf-ctm-list', 'Schedule…Mon, Thu 04:00');
+    await page.waitForSelector('.sf-dialog .sf-sch', { timeout: 3000 });
+    const look = await page.evaluate(() => ({
+      dialog: getComputedStyle(document.querySelector('.sf-dialog')).backgroundColor,
+      day: getComputedStyle(document.querySelector('.sf-sch-day[aria-pressed="true"]')).backgroundColor,
+      text: getComputedStyle(document.querySelector('.sf-sch-title')).color
+    }));
+    ok(look.dialog === 'rgb(255, 255, 255)', `the dialog should be white: ${look.dialog}`);
+    ok(look.day !== look.dialog && look.text !== look.dialog, `the light accent and text should show: ${JSON.stringify(look)}`);
+    await settle();
+    await shot('31-schedule-light');
   }),
 
   t('the container popover keeps its details folded until asked', async () => {
@@ -1425,12 +1595,17 @@ const TESTS = [
     await settle();
     await shot('28-popover-links');
 
-    /* The arrows reach them from Edit container…, and choosing one closes
-     * the popover (the new tab itself is held back here). */
+    /* The arrows reach them past Edit container… and Schedule…, and
+     * choosing one closes the popover (the new tab itself is held back). */
     await page.evaluate(() => [...document.querySelectorAll('.sf-ctm-list .sf-menu-item')].find((n) => n.textContent.trim() === 'Edit container…').focus());
-    await page.keyboard.press('ArrowDown');
-    const label = await page.evaluate(() => (document.activeElement.querySelector('.sf-menu-label') || {}).textContent);
-    ok(label === 'Project page', `ArrowDown from Edit container… went to "${label}"`);
+    const down = async () => {
+      await page.keyboard.press('ArrowDown');
+      return page.evaluate(() => (document.activeElement.querySelector('.sf-menu-label') || {}).textContent);
+    };
+    let label = await down();
+    ok(label === 'Schedule…', `ArrowDown from Edit container… went to "${label}"`);
+    label = await down();
+    ok(label === 'Project page', `ArrowDown from Schedule… went to "${label}"`);
     await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault(), { capture: true, once: true }));
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.querySelector('.sf-ctm'), { timeout: 3000 });
@@ -1459,7 +1634,7 @@ const TESTS = [
       return JSON.stringify(r.columns) === w;
     }, { timeout: 5000, polling: 200 }, JSON.stringify(want));
 
-    ok((await heads()).join('|') === 'Container|Status|Version|Network|Container Port|LAN IP:Port|CPU|Memory|Autostart',
+    ok((await heads()).join('|') === 'Container|Status|Version|Schedule|Network|Container Port|LAN IP:Port|CPU|Memory|Autostart',
        `default columns were ${(await heads()).join('|')}`);
 
     await page.click('.sf-btn-cols');
@@ -1471,26 +1646,26 @@ const TESTS = [
     const widths = await page.$$eval('.sf-row-head, .sf-row-folder, .sf-row-ct', (rows) => [...new Set(rows.map((r) => r.children.length))]);
     ok(widths.length === 1, `every row should have as many cells as the header: ${JSON.stringify(widths)}`);
 
-    for (let i = 0; i < 4; i++) await page.click('.sf-cols [data-key="cpu"] [data-move="up"]');
-    ok((await heads()).join('|') === 'Container|Status|CPU|Network|Container Port|LAN IP:Port|Memory|Autostart',
+    for (let i = 0; i < 5; i++) await page.click('.sf-cols [data-key="cpu"] [data-move="up"]');
+    ok((await heads()).join('|') === 'Container|Status|CPU|Schedule|Network|Container Port|LAN IP:Port|Memory|Autostart',
        `after moving CPU: ${(await heads()).join('|')}`);
     const cpuAt = (await page.$$eval('.sf-row-head .sf-cell', (n) => n.map((x) => x.textContent.trim()))).indexOf('CPU');
     ok(await page.$eval('.sf-row-ct[data-container="plex"]', (r, i) => r.children[i].classList.contains('sf-cell-cpu'), cpuAt),
        'the CPU figures should move with their heading');
     await shot('27-columns');
 
-    await saved({ order: ['status', 'cpu', 'version', 'network', 'cport', 'lan', 'memory', 'autostart'], hidden: ['version'] });
+    await saved({ order: ['status', 'cpu', 'version', 'schedule', 'network', 'cport', 'lan', 'memory', 'autostart'], hidden: ['version'] });
     await page.goto(`${BASE}/?nostream=1`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.sf-card', { timeout: 10000 });
-    ok((await heads()).join('|') === 'Container|Status|CPU|Network|Container Port|LAN IP:Port|Memory|Autostart',
+    ok((await heads()).join('|') === 'Container|Status|CPU|Schedule|Network|Container Port|LAN IP:Port|Memory|Autostart',
        `after a reload: ${(await heads()).join('|')}`);
 
     await page.click('.sf-btn-cols');
     await page.waitForSelector('.sf-cols', { timeout: 3000 });
     await page.click('.sf-cols-reset');
-    ok((await heads()).join('|') === 'Container|Status|Version|Network|Container Port|LAN IP:Port|CPU|Memory|Autostart',
+    ok((await heads()).join('|') === 'Container|Status|Version|Schedule|Network|Container Port|LAN IP:Port|CPU|Memory|Autostart',
        `after Reset: ${(await heads()).join('|')}`);
-    await saved({ order: ['status', 'version', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart'], hidden: [] });
+    await saved({ order: ['status', 'version', 'schedule', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart'], hidden: [] });
 
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.sf-cols'), { timeout: 3000 });

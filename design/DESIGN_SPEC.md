@@ -67,9 +67,9 @@ Tip: a folder's icon opens its commands · each container icon opens that contai
 
 ### 3.1 Table columns
 
-Grid template with every column shown: `52px minmax(260px, 1fr) 150px 150px 150px 112px
-150px 72px 92px 104px 44px`, column gap 10px, row side padding 12px. The table's minimum
-width is the sum of the columns shown (1460px with all of them) and it scrolls
+Grid template with every column shown: `52px minmax(260px, 1fr) 150px 150px 240px 150px
+112px 150px 72px 92px 104px 44px`, column gap 10px, row side padding 12px. The table's
+minimum width is the sum of the columns shown (1710px with all of them) and it scrolls
 horizontally inside its card on narrower screens.
 
 | # | Column | Folder row | Container row |
@@ -78,6 +78,7 @@ horizontally inside its card on narrower screens.
 | 2 | Container | Folder icon, name, count, icon strip or sub-line | Start-order number, icon, name, Compose stack chip, image |
 | 3 | Status | "x of y running" + segmented bar + "n unhealthy · n restarting" | Status dot + text + uptime, health or exit line |
 | 4 | Version | "n updates" badge or "Up to date" | Image version label, then "Update ready" badge or "Up to date" |
+| 4a | Schedule | "n scheduled", or "—" | One chip per part set (§6.3): "Mon, Thu 04:00", "Off 01:00–07:00", "Auto-update"; "—" when none |
 | 5 | Network | "—" | Network name, then the container's address ("via <name>" for container: networking) |
 | 6 | Container Port | "—" | `<port>:<TCP/UDP>`, one per line |
 | 7 | LAN IP:Port | "—" | `<address>:<port>`, one per line |
@@ -89,7 +90,8 @@ horizontally inside its card on narrower screens.
 Columns 3-10 can be hidden and reordered from the header's **Columns** list (top to
 bottom is left to right; each row moves by its grip or its up/down arrows; Reset
 restores this table). Columns 1, 2 and 11 never move or hide. The layout is saved on
-the server (`columns.json`), so every device shows the same table.
+the server (`columns.json`), so every device shows the same table. A column added by a
+later release joins a saved layout shown, after the column it follows in this table.
 
 ## 4. Folder row
 
@@ -201,7 +203,9 @@ Top to bottom:
   Rebuild.
 - Strip of four buttons in fixed slots: Start/Stop · Restart · Pause/Resume · WebUI.
   What cannot run is greyed, not removed. A paused container offers Stop and Resume.
-- List: Console (running only) · Logs · Edit container…, then, after a rule, the
+- List: Console (running only) · Logs · Edit container… · Schedule… (opens §6.3, with
+  the first part set beside it: its restart, else its off hours, else "Auto-update";
+  stays on while a job runs), then, after a rule, the
   template's links as Unraid's own menu has them: Project page · Support, each only when
   the container has it, with its site beside it; a new tab each. With no template
   link, Project page comes from the image's `org.opencontainers.image.source` (or
@@ -217,6 +221,52 @@ Top to bottom:
 
 A dialog, not a menu: each group is one Tab stop, arrow keys move within it, and Tab
 past either end closes it.
+
+### 6.3 Schedule dialog (from the container popover's Schedule…)
+
+A modal dialog, 460px wide, following the Unraid theme like every other dialog.
+
+- Header: the container's tile, its name, and its state under the name; × closes.
+- Three parts, each a row with an icon tile (accent-soft), a title, one line, and a
+  switch at the end. What a part needs shows under it only while its switch is on.
+  - **Restart** · "On the days you pick". Seven day buttons, Mo to Su (pressed =
+    picked), and a time. Switched on for the first time: Sunday, 04:00. No day picked
+    means no restart.
+  - **Off hours** · "Stopped every day for a while". Stop at and Start at, two times,
+    every day; they must differ. First time: 01:00 and 07:00.
+  - **Auto-update** · "New versions install at night, at 03:00". No fields.
+- Footer: Cancel · Save. Save stores the schedule (`Schedules.php`) and closes; a
+  problem shows in the dialog, which stays open. A schedule with nothing on removes
+  the container's entry. Saving never starts, stops or restarts anything.
+- Focus starts on the Restart switch; Escape and Cancel close without saving and hand
+  focus back to what opened the popover.
+
+What runs, and when (`scripts/schedule.php`, from cron, one job at a time, server time):
+
+| Part | At | Does |
+|---|---|---|
+| Restart | the time, on the days picked | restarts the container if it is running; otherwise nothing |
+| Off hours | Stop at, every day | stops it if it is running or paused |
+| Off hours | Start at, every day | starts it if it is stopped |
+| Auto-update | 03:00, every day | Unraid's Check for Updates, then `update_container` for the containers set to update that have one |
+
+Off hours act only at their two times: started by hand during them, a container stays
+on. A server that boots during off hours starts containers as autostart says. Every run
+writes what it did to the syslog.
+
+A run that fails sends one Unraid notification (`notify`, importance warning, linked to
+`/Docker`), never one for a run that worked. Event "Simple Folders"; the subject names
+the container and the action, the description what Docker reported:
+
+| Failed | Subject | Description |
+|---|---|---|
+| Restart | "plex did not restart at 04:00" | "Docker reports it as running. Docker answered: Server error" |
+| Off hours, stop | "ollama did not stop for its off hours at 01:00" | "Docker reports it as running. …" |
+| Off hours, start | "ollama did not start again at 07:00" | "Docker reports it as stopped. …" |
+| Auto-update | "radarr did not update at 03:00", or "2 containers did not update at 03:00" | "radarr: its new version did not install." (one sentence per container) |
+
+Not built: going back to the old version when an update fails. A job does not wait for
+a parity check.
 
 ## 7. Bulk operation semantics
 
@@ -346,6 +396,18 @@ Prototype shape (see `folders.example.json`):
 - The prototype keys members by a container id. A real build needs a stable key that
   survives container recreation (e.g. container name). Verify how Unraid identifies
   containers across updates before choosing.
+
+Schedules live beside the folders in `schedules.json`, keyed by container name like
+members (an update recreates a container with a new id), with ISO weekdays (1 = Monday):
+
+```json
+{ "version": 1, "containers": {
+  "plex": { "restart": { "days": [1, 4], "time": "04:00" }, "update": true },
+  "ollama": { "off": { "stop": "01:00", "start": "07:00" } } } }
+```
+
+A backup (Settings → Simple Folders) carries them; an import replaces them only when
+the file has them.
 
 Container fields the UI reads: name, image, icon (the prototype uses a letter + colour
 because it does not reproduce real app logos), status (running / stopped / paused, plus

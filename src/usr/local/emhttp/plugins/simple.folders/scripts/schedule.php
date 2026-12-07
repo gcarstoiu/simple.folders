@@ -1,0 +1,114 @@
+<?PHP
+/* simple.folders - running container schedules from cron.
+ * Copyright (C) 2026  gcarstoiu
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2, as published
+ * by the Free Software Foundation.
+ *
+ *   php -f schedule.php restart <name>
+ *   php -f schedule.php stop <name>       off hours begin
+ *   php -f schedule.php start <name>      off hours end
+ *   php -f schedule.php update            every container set to update itself
+ *   php -f schedule.php cron              rewrite schedules.cron from schedules.json
+ *
+ * The lines in schedules.cron call this (lib/Schedules.php). The plugin's
+ * install step calls "cron", so the lines come back after a reinstall.
+ *
+ * One job at a time: a job that falls due while another runs (a restart
+ * during a long night of updates) waits for it, then runs.
+ *
+ * What each job did goes to the syslog, tagged simple.folders. A job that
+ * failed also leaves one warning in Unraid's notifications.
+ */
+
+/* Under /usr/local/emhttp, so the web server could reach it: refuse. */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+require_once __DIR__.'/../include/lib/Paths.php';
+require_once __DIR__.'/../include/lib/Guard.php';
+require_once __DIR__.'/../include/lib/Schedules.php';
+
+/* Unraid's Docker code warns freely and carries on; log, never stop. */
+set_error_handler(function ($severity, $message, $file, $line) {
+  if (error_reporting() & $severity) sf_log('schedule: warning: '.$message.' in '.basename($file).':'.$line);
+  return true;
+});
+set_exception_handler(function ($e) {
+  sf_log('schedule: '.$e->getMessage());
+  exit(1);
+});
+
+/* At file scope, for the reason given at the top of lib/Containers.php.
+ * Cron has no web server to set the document root that file reads. */
+$_SERVER['DOCUMENT_ROOT'] = $_SERVER['DOCUMENT_ROOT'] ?? '/usr/local/emhttp';
+require_once __DIR__.'/../include/lib/Containers.php';
+
+$job  = (string)($argv[1] ?? '');
+$name = isset($argv[2]) ? sf_clean_container_name((string)$argv[2]) : null;
+
+if ($job === 'cron') {
+  exit(sf_schedules_apply_cron(sf_schedules_load()) ? 0 : 1);
+}
+if (!in_array($job, ['restart', 'stop', 'start', 'update'], true) || (($job === 'update') !== ($name === null))) {
+  fwrite(STDERR, "usage: schedule.php restart|stop|start <name> | update | cron\n");
+  exit(2);
+}
+
+sf_ensure_dirs();
+$lock = fopen(SF_RUN_DIR.'/schedule.lock', 'c');
+if (!$lock || !flock($lock, LOCK_EX)) {
+  sf_log('schedule: could not take the lock, '.$job.' '.$name.' not run');
+  exit(1);
+}
+
+sf_schedule_run($job, $name, sf_schedules_load(), [
+  /* Fresh every time: the state after an action decides whether it worked. */
+  'containers' => function () {
+    if (class_exists('DockerClient')) {
+      $client = new DockerClient();
+      if (method_exists($client, 'flushCaches')) $client->flushCaches();
+    }
+    $map = [];
+    foreach (sf_containers() as $ct) $map[$ct['name']] = $ct;
+    return $map;
+  },
+
+  /* The calls behind Unraid's own Start, Stop and Restart (Events.php).
+   * What they return differs between Unraid versions, so the state
+   * afterwards decides; the answer only goes into a failure's notice. */
+  'docker' => function (string $action, string $id) {
+    $client = new DockerClient();
+    if ($action === 'restart') return $client->restartContainer($id);
+    if ($action === 'stop') return $client->stopContainer($id);
+    return $client->startContainer($id);
+  },
+
+  /* Unraid's own Check for Updates, the endpoint the page posts to. */
+  'check' => function () {
+    exec(SF_PHP.' -f '.escapeshellarg(SF_DOCKER_MAN.'/include/DockerUpdate.php').' > /dev/null 2>&1');
+  },
+
+  /* Unraid's own update: pull, recreate, and put each container back in
+   * the state it was in. Names joined by "*", URL-encoded, as in Update.php. */
+  'update' => function (array $names) {
+    $arg = implode('*', array_map('rawurlencode', $names));
+    exec(escapeshellcmd(SF_DOCKER_MAN.'/scripts/update_container').' '.escapeshellarg($arg).' > /dev/null 2>&1');
+  },
+
+  /* A failed job: one warning in Unraid's notifications, linked to the
+   * Docker page. notify names its file after the event and the second, so
+   * two notices in the same second would be one: wait for the next. Jobs
+   * run one at a time, so this is the only writer. */
+  'notify' => function (string $subject, string $text) {
+    $mark = SF_RUN_DIR.'/notified';
+    if ((int)@file_get_contents($mark) >= time()) sleep(1);
+    exec(escapeshellcmd(SF_NOTIFY).' -e '.escapeshellarg('Simple Folders').' -s '.escapeshellarg($subject)
+        .' -d '.escapeshellarg($text).' -i warning -l '.escapeshellarg('/Docker').' > /dev/null 2>&1');
+    @file_put_contents($mark, (string)time());
+  },
+
+  'log' => function (string $line) { sf_log('schedule: '.$line); },
+]);
+
+flock($lock, LOCK_UN);
