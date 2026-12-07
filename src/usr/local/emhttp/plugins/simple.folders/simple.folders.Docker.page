@@ -127,8 +127,9 @@ window.SimpleFolders.config = {
   base:    <?=json_encode($dfBase)?>,
   theme:   <?=json_encode($dfTheme)?>,
   /* Versioned like the stylesheets: a browser that kept an older copy would
-     show no icon for a glyph added since. */
-  sprite:  <?=json_encode(autov("$dfBase/images/glyphs.svg"))?>,
+     show no icon for a glyph added since. autov() echoes unless asked to
+     return. */
+  sprite:  <?=json_encode(autov("$dfBase/images/glyphs.svg", true))?>,
   /* On a real server nchan runs over a websocket. The harness has no
      websocket support and sets this to 'longpoll' before this file loads. */
   nchan:   window.SimpleFolders.nchanTransport || 'websocket'

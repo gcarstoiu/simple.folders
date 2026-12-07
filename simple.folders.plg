@@ -7,8 +7,8 @@
 <!ENTITY plugdir   "/usr/local/emhttp/plugins/&name;">
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version   "2026.12.07c">
-<!ENTITY md5       "b943c0027a95c97a6b1075de3c6dca75">
+<!ENTITY version   "2026.12.07d">
+<!ENTITY md5       "ab57613f8db25778730e4b959b26aa6f">
 ]>
 
 <PLUGIN name="&name;"
@@ -21,6 +21,10 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.07d
+- Fix: in 2026.12.07c the Docker page did not start and fell back to
+  Unraid's own view after a few seconds.
+
 ###2026.12.07c
 - Fix: Off hours and Schedule in the container menu showed no icon in a
   browser that had kept the icons of an earlier version.
