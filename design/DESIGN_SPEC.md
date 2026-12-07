@@ -201,7 +201,11 @@ Top to bottom:
   Rebuild.
 - Strip of four buttons in fixed slots: Start/Stop · Restart · Pause/Resume · WebUI.
   What cannot run is greyed, not removed. A paused container offers Stop and Resume.
-- List: Console (running only) · Logs · Edit container…
+- List: Console (running only) · Logs · Edit container…, then, after a rule, the
+  template's links as Unraid's own menu has them: Project page · Support, each only when
+  the container has it, with its site beside it; a new tab each. With no template
+  link, Project page comes from the image's `org.opencontainers.image.source` (or
+  `.url`) label.
 - Details, folded by default ("Details · network, IP, MAC, volumes"): each network with
   its address and MAC, the creation date, and the volume mappings (container path →
   host path, "read-only" where it is).

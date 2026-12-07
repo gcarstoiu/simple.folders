@@ -1397,6 +1397,60 @@ const TESTS = [
     await shot('26-popover-details');
   }),
 
+  t('the container popover links to the template\'s Project page and Support', async () => {
+    await fresh();
+    const links = () => page.$$eval('.sf-ctm-list a.sf-menu-item', (n) => n.map((a) => ({
+      label: a.querySelector('.sf-menu-label').textContent,
+      site: a.querySelector('.sf-ctm-site') ? a.querySelector('.sf-ctm-site').textContent : '',
+      href: a.getAttribute('href'), target: a.target, rel: a.rel
+    })));
+    const close = async () => {
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.sf-ctm'), { timeout: 3000 });
+    };
+
+    await openContainer('sonarr');
+    let got = await links();
+    ok(JSON.stringify(got.map((l) => [l.label, l.site, l.href])) === JSON.stringify([
+      ['Project page', 'sonarr.tv', 'https://sonarr.tv/'],
+      ['Support', 'github.com', 'https://github.com/linuxserver/docker-sonarr/issues']
+    ]), `sonarr: ${JSON.stringify(got)}`);
+    ok(got.every((l) => l.target === '_blank' && l.rel === 'noopener noreferrer'), 'links open a new tab and send no referrer');
+    ok(await count('.sf-ctm-list .sf-menu-divider') === 1, 'a rule sets the links apart');
+
+    /* Unraid styles bare links; these keep the row's colour, undecorated. */
+    const look = await page.$eval('.sf-ctm-list a.sf-menu-item', (a) => [getComputedStyle(a).textDecorationLine, getComputedStyle(a).color]);
+    const rowColour = await page.$eval('.sf-ctm-list button.sf-menu-item', (b) => getComputedStyle(b).color);
+    ok(look[0] === 'none' && look[1] === rowColour, `link rows should look like the other rows: ${JSON.stringify(look)} vs ${rowColour}`);
+    await settle();
+    await shot('28-popover-links');
+
+    /* The arrows reach them from Edit container…, and choosing one closes
+     * the popover (the new tab itself is held back here). */
+    await page.evaluate(() => [...document.querySelectorAll('.sf-ctm-list .sf-menu-item')].find((n) => n.textContent.trim() === 'Edit container…').focus());
+    await page.keyboard.press('ArrowDown');
+    const label = await page.evaluate(() => (document.activeElement.querySelector('.sf-menu-label') || {}).textContent);
+    ok(label === 'Project page', `ArrowDown from Edit container… went to "${label}"`);
+    await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault(), { capture: true, once: true }));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('.sf-ctm'), { timeout: 3000 });
+
+    const cases = [
+      ['qbittorrent', [['Project page', 'qbittorrent.org']]],   // the template has Project only
+      ['vaultwarden', [['Support', 'github.com']]],             // Support only
+      ['nextcloud',   [['Project page', 'github.com']]],        // no template link: the image's label
+      ['mariadb',     []],                                      // nothing to link to
+      ['immich',      []]                                       // not an http(s) address
+    ];
+    for (const [name, want] of cases) {
+      await openContainer(name);
+      got = (await links()).map((l) => [l.label, l.site]);
+      ok(JSON.stringify(got) === JSON.stringify(want), `${name}: ${JSON.stringify(got)}`);
+      ok(await count('.sf-ctm-list .sf-menu-divider') === (want.length ? 1 : 0), `${name}: a rule only with links`);
+      await close();
+    }
+  }),
+
   t('columns hide, move and reset, and the layout is kept on the server', async () => {
     await fresh();
     const heads = () => page.$$eval('.sf-row-head .sf-cell', (n) => n.map((x) => x.textContent.trim()).filter(Boolean));

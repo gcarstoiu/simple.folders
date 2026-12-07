@@ -179,6 +179,19 @@
 .sf-root .sf-ctm .sf-menu-item .sf-ctm-ico,
 .sf-root .sf-fm .sf-menu-item .sf-ctm-ico { color: var(--sf-text-muted); }
 
+/* The template's links: rows that are links, the site they go to beside
+   them and a mark for the new tab. The webGUI styles bare links. */
+.sf-root a.sf-menu-item,
+.sf-root a.sf-menu-item:hover { color: var(--sf-text); text-decoration: none; }
+.sf-root a.sf-menu-item .sf-menu-label { flex: none; }
+.sf-root .sf-ctm-site {
+  min-width: 0; margin-left: auto;
+  font-family: var(--sf-font-mono); font-size: var(--sf-fs-eyebrow); color: var(--sf-text-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sf-root .sf-ctm-out { flex: none; width: 12px; height: 12px; margin-left: auto; color: var(--sf-text-faint); }
+.sf-root .sf-ctm-site + .sf-ctm-out { margin-left: -5px; }
+
 .sf-root .sf-ctm-folder { border-top: 1px solid var(--sf-border-popover); }
 .sf-root .sf-ctm-folder .sf-menu-sub { padding: 9px 9px 6px; }
 .sf-root .sf-ctm-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 10px; }

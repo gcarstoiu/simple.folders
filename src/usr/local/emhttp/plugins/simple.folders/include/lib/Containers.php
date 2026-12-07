@@ -56,7 +56,8 @@ if (!function_exists('sf_containers_source')) {
 /* Return every container, name-sorted, in the shape the UI consumes.
  *
  *   [ name, id, image, state, update, port, autostart, wait, webui,
- *     icon, template, shell, labels{} ]  plus sf_container_details()
+ *     icon, template, shell, labels{} ]  plus sf_container_links() and
+ *   sf_container_details()
  *
  * state  : running | paused | stopped
  * update : 0 up to date | 1 update ready | 2 rebuild ready | 3 unknown
@@ -150,7 +151,8 @@ function sf_containers(): array {
       'template'  => $info['template'] ?? '',
       'shell'     => $info['shell'] ?? '',
       'labels'    => $labels[$name] ?? [],
-    ] + sf_container_details($rawByName[$name] ?? [], $idToName, $host);
+    ] + sf_container_links($info, $labels[$name] ?? [])
+      + sf_container_details($rawByName[$name] ?? [], $idToName, $host);
   }
 
   return sf_apply_display_order($out);
@@ -258,6 +260,26 @@ function sf_mounts($mounts): array {
 function sf_label_text($value): string {
   $value = trim(preg_replace('/\s+/', ' ', (string)$value));
   return mb_substr($value, 0, 64);
+}
+
+/* The Project and Support links of Unraid's own container menu, from the
+ * template as getAllInfo() reads it. With no template link, Project falls
+ * back to the image's OCI labels (a Compose container has no template). */
+function sf_container_links(array $info, array $labels): array {
+  $project = sf_link_url($info['Project'] ?? '');
+  foreach (['org.opencontainers.image.source', 'org.opencontainers.image.url'] as $key) {
+    if ($project === '') $project = sf_link_url($labels[$key] ?? '');
+  }
+  return ['project' => $project, 'support' => sf_link_url($info['Support'] ?? '')];
+}
+
+/* These become links in the page: only an http(s) address with a host. */
+function sf_link_url($value): string {
+  $url = trim(html_entity_decode((string)$value));
+  if ($url === '' || strlen($url) > 2048 || preg_match('/\s/', $url)) return '';
+  $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+  $host = (string)parse_url($url, PHP_URL_HOST);
+  return ($scheme === 'http' || $scheme === 'https') && $host !== '' ? $url : '';
 }
 
 /* Order containers the way Unraid's stock Docker page does: by the position

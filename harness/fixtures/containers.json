@@ -33,11 +33,20 @@
     "homeassistant":       {"status": "Up 3 days", "network": {"mode": "host"}},
     "ollama":              {"status": "Up 3 days"},
     "open-webui":          {"status": "Up 5 hours (unhealthy)", "labels": {"org.opencontainers.image.version": "0.4.4"}},
-    "nextcloud":           {"status": "Up 6 hours", "network": {"mode": "cloud_default", "ip": "172.20.0.3"}, "labels": {"com.docker.compose.project": "cloud"}},
+    "nextcloud":           {"status": "Up 6 hours", "network": {"mode": "cloud_default", "ip": "172.20.0.3"}, "labels": {"com.docker.compose.project": "cloud", "org.opencontainers.image.source": "https://github.com/linuxserver/docker-nextcloud"}},
     "mariadb":             {"status": "Up 6 hours (healthy)", "network": {"mode": "cloud_default", "ip": "172.20.0.2"}, "labels": {"com.docker.compose.project": "cloud", "org.opencontainers.image.version": "11.4.3-r0-ls160"}},
     "redis":               {"status": "Up 6 hours", "network": {"mode": "container:ct0000000011"}, "labels": {"com.docker.compose.project": "cloud"}},
     "nginx-proxy-manager": {"status": "Up 3 days", "network": {"mode": "br0", "ip": "10.0.0.50", "vlan": true}},
     "vaultwarden":         {"status": "Up 3 days (healthy)", "network": {"mode": "proxynet", "ip": "172.18.0.5"}},
     "immich":              {"run": "restarting", "status": "Restarting (1) 8 seconds ago"}
+  },
+  "$templates": "Project and Support from each container's Unraid template, as getAllInfo() reports them. nextcloud has none and takes Project from its image's OCI label; immich's Project is an address that must never become a link.",
+  "templates": {
+    "plex":        {"Project": "https://www.plex.tv/", "Support": "https://forums.plex.tv/"},
+    "qbittorrent": {"Project": "https://www.qbittorrent.org/"},
+    "sonarr":      {"Project": "https://sonarr.tv/", "Support": "https://github.com/linuxserver/docker-sonarr/issues"},
+    "radarr":      {"Project": "https://radarr.video/", "Support": "https://github.com/linuxserver/docker-radarr/issues"},
+    "vaultwarden": {"Support": "https://github.com/dani-garcia/vaultwarden/discussions"},
+    "immich":      {"Project": "javascript:alert(1)"}
   }
 }
