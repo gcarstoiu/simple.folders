@@ -8,7 +8,7 @@
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
 <!ENTITY version   "2026.12.07a">
-<!ENTITY md5       "605809009054f434dce6aa7a31c5bc40">
+<!ENTITY md5       "e3847e870f62d59b320f672870aab493">
 ]>
 
 <PLUGIN name="&name;"

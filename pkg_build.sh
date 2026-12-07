@@ -77,11 +77,11 @@ $PLUGIN: Adds folders to the Unraid Docker page. Group containers, fold them
 $PLUGIN: away behind a single row, and run start/stop/restart/pause/update
 $PLUGIN: across a whole folder in a defined order.
 $PLUGIN:
-$PLUGIN: Folder definitions live on the flash drive and survive reboots.
+$PLUGIN: Schedules: restart a container on chosen days, stop it for some
+$PLUGIN: hours every day, or let it update itself at night.
 $PLUGIN:
+$PLUGIN: Folders and schedules live on the flash drive and survive reboots.
 $PLUGIN: Homepage: https://github.com/gcarstoiu/simple.folders
-$PLUGIN:
-$PLUGIN:
 EOF
 
 # ---------------------------------------------------------------------------
