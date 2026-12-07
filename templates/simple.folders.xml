@@ -51,6 +51,9 @@
   </Overview>
 
   <Changes>
+### 2026.12.07
+- Container menu: Project page and Support links, as on Unraid's own Docker page.
+
 ### 2026.11.20
 - Fix: no more syslog warning for containers on br0, a vlan or host networking.
 
