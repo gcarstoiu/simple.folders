@@ -69,11 +69,13 @@ Supports **Unraid 7.2 – 7.4**.
   size. Stop and Pause confirm first.
 - **Classic view.** One switch puts Unraid's standard table back, untouched.
 
-![Every folder unfolded, showing its containers in start order with their status, version and network](docs/screenshot-expanded.png)
+![Every folder unfolded, showing its containers in start order with their status, version, schedule and network](docs/screenshot-expanded.png)
 
 ![A container's menu with its Details open: network, IP, MAC, creation date and volume mappings](docs/screenshot-details.png)
 
 ![The Columns list, where columns are hidden and put in order](docs/screenshot-columns.png)
+
+![A container's schedule: restart on Monday and Thursday at 04:00, off hours switched off, and auto-update at night](docs/screenshot-schedule.png)
 
 Editing or deleting a folder **never** stops, removes or recreates a
 container. Deleting one only removes the grouping; its containers keep running
