@@ -78,7 +78,7 @@ horizontally inside its card on narrower screens.
 | 2 | Container | Folder icon, name, count, icon strip or sub-line | Start-order number, icon, name, Compose stack chip, image |
 | 3 | Status | "x of y running" + segmented bar + "n unhealthy · n restarting" | Status dot + text + uptime, health or exit line |
 | 4 | Version | "n updates" badge or "Up to date" | Image version label, then "Update ready" badge or "Up to date" |
-| 4a | Schedule | "n scheduled", or "—" | One chip per part set (§6.3): "Mon, Thu 04:00", "Off 01:00–07:00", "Auto-update"; "—" when none |
+| 4a | Schedule | The folder's own schedule as chips (§6.4), else "n scheduled", else "—" | One chip per part set (§6.3): "Mon, Thu 04:00", "Off 01:00–07:00", "Update daily 03:00"; a member its folder's schedule covers shows the folder's (tooltip "Media's schedule: …"); "—" when none |
 | 5 | Network | "—" | Network name, then the container's address ("via <name>" for container: networking) |
 | 6 | Container Port | "—" | `<port>:<TCP/UDP>`, one per line |
 | 7 | LAN IP:Port | "—" | `<address>:<port>`, one per line |
@@ -183,7 +183,8 @@ Built from the container popover's parts (§6.2). Top to bottom:
   | Restart all | "n running" | some member running |
   | Pause all *or* Resume all | "n running" / "n paused" | Pause: some running, none paused. Resume: some paused |
 
-- List: Check for updates (folder not empty) · Edit folder… (always).
+- List: Check for updates (folder not empty) · Edit folder… (always) · Schedule… (always,
+  also while a job runs; opens §6.4, with the folder's first part set beside it).
 - Position: "1st of 3" with move up / move down buttons (not first / not last).
 - WebUI: one chip per member with a WebUI, enabled while it runs; a chip opens that one
   WebUI. One tab per click: browsers block every tab after the first that a single
@@ -204,8 +205,9 @@ Top to bottom:
 - Strip of four buttons in fixed slots: Start/Stop · Restart · Pause/Resume · WebUI.
   What cannot run is greyed, not removed. A paused container offers Stop and Resume.
 - List: Console (running only) · Logs · Edit container… · Schedule… (opens §6.3, with
-  the first part set beside it: its restart, else its off hours, else "Auto-update";
-  stays on while a job runs), then, after a rule, the
+  the first part that runs beside it: its restart, else its off hours, else its
+  update, its folder's while that covers it; stays on while a job runs), then, after a
+  rule, the
   template's links as Unraid's own menu has them: Project page · Support, each only when
   the container has it, with its site beside it; a new tab each. With no template
   link, Project page comes from the image's `org.opencontainers.image.source` (or
@@ -224,9 +226,16 @@ past either end closes it.
 
 ### 6.3 Schedule dialog (from the container popover's Schedule…)
 
-A modal dialog, 460px wide, following the Unraid theme like every other dialog.
+A modal dialog, 460px wide, following the Unraid theme like every other dialog. On a
+phone (560px or narrower) it is a sheet instead: full width, from 60px below the top of
+the screen to the bottom, with rounded top corners, a handle, 44px day buttons and 48px
+footer buttons; dragging its handle or header down past a third of its height, or a
+quick flick, closes it like Cancel.
 
 - Header: the container's tile, its name, and its state under the name; × closes.
+- When its folder's schedule covers it (§6.4), a note first: "Follows the Media
+  folder's schedule", then "What is set here is kept but does not run. To run it,
+  switch this container off in the folder's Schedule…". The parts stay editable.
 - Three parts, each a row with an icon tile (accent-soft), a title, one line, and a
   switch at the end. What a part needs shows under it only while its switch is on.
   - **Restart** · "On the days you pick". Seven day buttons, Mo to Su (pressed =
@@ -234,12 +243,50 @@ A modal dialog, 460px wide, following the Unraid theme like every other dialog.
     means no restart.
   - **Off hours** · "Stopped every day for a while". Stop at and Start at, two times,
     every day; they must differ. First time: 01:00 and 07:00.
-  - **Auto-update** · "New versions install at night, at 03:00". No fields.
+  - **Auto-update** · "On the days you pick, at one time". Seven day buttons and a
+    time, as Restart; under them what they add up to: "Checks every day at 03:00, and
+    installs a new version when there is one." ("Monday to Friday", "at weekends",
+    "on Mon, Thu"), or "Pick at least one day." First time: every day, 03:00. No day
+    picked means no update.
 - Footer: Cancel · Save. Save stores the schedule (`Schedules.php`) and closes; a
   problem shows in the dialog, which stays open. A schedule with nothing on removes
   the container's entry. Saving never starts, stops or restarts anything.
 - Focus starts on the Restart switch; Escape and Cancel close without saving and hand
   focus back to what opened the popover.
+
+Times: on a desktop, the browser's own time field. Where the screen is 560px or
+narrower, or the pointer is a finger (`pointer: coarse`), each time is a row instead
+("Time", "04:00" and a clock), the times of one part sharing a box. A tap opens a wheel
+under the row, closing any other: hours and minutes, five of each in view, the picked
+one on an accent band; minutes in fives (a minute set elsewhere, say 07, stays, between
+05 and 10). It turns by a finger's drag (one step per 36px row), the mouse wheel, or
+the arrow keys on a focused column (each a spinbutton); a tap on a number picks it.
+Hours and minutes wrap around.
+
+### 6.4 Folder schedule dialog (from the folder popover's Schedule…)
+
+As §6.3, for a whole folder: the folder's tile, its name, "Folder · 3 containers" under
+it, and the same three parts, each with its own line:
+
+- **Restart** · "The whole folder, in its start order".
+- **Off hours** · "Stopped last to first, started first to last" ("Stopped and started
+  first to last" when the folder does not stop in reverse).
+- **Auto-update** · "Each container with a new version".
+
+Then its members, numbered in start order, each with its tile, its name, a line and a
+switch "<name> follows the folder", on unless switched off before. Heading: "All 3
+containers follow it", "2 of 3 containers follow it", "None of its 3 containers follow
+it" (with one member: "Its container follows it" / "does not follow it"; with none:
+"No containers in it yet"), and under it "Switch one off to keep its own schedule
+instead". A member's line: following, "Folder schedule; its own is set aside" (or
+"Folder schedule" when it has none); not following, or while every part is off, "Own
+schedule: Mon, Thu 04:00 · Update daily 03:00", or "No schedule".
+
+A member the folder's schedule covers runs on it alone: its own schedule is kept, set
+aside, and runs again once it is switched off here, leaves the folder, or the folder's
+schedule goes. Nothing runs twice. A schedule with every part off removes the folder's,
+switches and all; deleting the folder removes it too. Membership counts as it is when
+a job runs, so a container that joins by rule or label is covered from then on.
 
 What runs, and when (`scripts/schedule.php`, from cron, one job at a time, server time):
 
@@ -248,7 +295,9 @@ What runs, and when (`scripts/schedule.php`, from cron, one job at a time, serve
 | Restart | the time, on the days picked | restarts the container if it is running; otherwise nothing |
 | Off hours | Stop at, every day | stops it if it is running or paused |
 | Off hours | Start at, every day | starts it if it is stopped |
-| Auto-update | 03:00, every day | Unraid's Check for Updates, then `update_container` for the containers set to update that have one |
+| Auto-update | the time, on the days picked | Unraid's Check for Updates, then `update_container` for the containers due then that have one: a folder's members first, in start order, then the rest by name |
+| Folder restart | the time, on the days picked | stops its running members in stop order, then starts them in start order with its start delay, as Restart all does; one that would not stop is not started |
+| Folder off hours | Stop at / Start at, every day | stops its running or paused members in stop order; starts its stopped ones in start order with its delay |
 
 Off hours act only at their two times: started by hand during them, a container stays
 on. A server that boots during off hours starts containers as autostart says. Every run
@@ -264,6 +313,7 @@ the container and the action, the description what Docker reported:
 | Off hours, stop | "ollama did not stop for its off hours at 01:00" | "Docker reports it as running. …" |
 | Off hours, start | "ollama did not start again at 07:00" | "Docker reports it as stopped. …" |
 | Auto-update | "radarr did not update at 03:00", or "2 containers did not update at 03:00" | "radarr: its new version did not install." (one sentence per container) |
+| Folder, any part | "sonarr in Media did not restart at 04:00", or "2 containers in Media did not stop for their off hours at 01:00" | "sonarr: Docker reports it as stopped and answered: Server error." (one sentence per container) |
 
 Not built: going back to the old version when an update fails. A job does not wait for
 a parity check.
@@ -397,14 +447,22 @@ Prototype shape (see `folders.example.json`):
   survives container recreation (e.g. container name). Verify how Unraid identifies
   containers across updates before choosing.
 
-Schedules live beside the folders in `schedules.json`, keyed by container name like
-members (an update recreates a container with a new id), with ISO weekdays (1 = Monday):
+Schedules live beside the folders in `schedules.json`: containers keyed by name like
+members (an update recreates a container with a new id), folders by id, with ISO
+weekdays (1 = Monday). A folder's lists the members switched off in `skip`:
 
 ```json
-{ "version": 1, "containers": {
-  "plex": { "restart": { "days": [1, 4], "time": "04:00" }, "update": true },
-  "ollama": { "off": { "stop": "01:00", "start": "07:00" } } } }
+{ "version": 2,
+  "containers": {
+    "plex": { "restart": { "days": [1, 4], "time": "04:00" },
+              "update": { "days": [1, 2, 3, 4, 5, 6, 7], "time": "03:00" } },
+    "ollama": { "off": { "stop": "01:00", "start": "07:00" } } },
+  "folders": {
+    "f-ai": { "restart": { "days": [7], "time": "04:30" }, "skip": ["ollama"] } } }
 ```
+
+Version 1 (2026.12.07a) stored auto-update as `true`, every day at 03:00; it loads as
+exactly that and is written back as version 2 at the next save.
 
 A backup (Settings → Simple Folders) carries them; an import replaces them only when
 the file has them.

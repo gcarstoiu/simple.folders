@@ -21,35 +21,42 @@
   /* ---------------------------------------------------------------------
    * The shell
    *
-   *   open({ title, body, footer, width, onClose, lead, sub })  ->  { close, node }
+   *   open({ title, body, footer, width, onClose, lead, sub, sheet })  ->  { close, node }
    *
    * lead sits before the title (the schedule's container tile) and sub
-   * under it (that container's state).
+   * under it (that container's state). sheet makes it a panel from the
+   * bottom of a phone's screen (SHEET below), which a swipe down closes.
    * ------------------------------------------------------------------- */
+  var SHEET = '(max-width: 560px)';
+
   D.open = function (opts) {
     var previous = document.activeElement;
 
     var title = U.el('h3.sf-dialog-title', { text: opts.title, id: 'sf-dialog-title-' + stack.length });
 
-    var dialog = U.el('div.sf-dialog', {
+    var head = U.el('div.sf-dialog-head', null, [
+      opts.lead || null,
+      opts.lead || opts.sub ? U.el('div.sf-dialog-heading', null, [title, opts.sub || null]) : title,
+      U.el('button.sf-dialog-x', {
+        type: 'button', 'aria-label': 'Close',
+        onClick: function () { entry.close(); }
+      }, '×')
+    ]);
+
+    var dialog = U.el('div.sf-dialog' + (opts.sheet ? '.sf-dialog-sheet' : ''), {
       role: 'dialog',
       'aria-modal': 'true',
       'aria-labelledby': title.id,
       style: { 'max-width': (opts.width || 'var(--sf-confirm-max)') }
     }, [
-      U.el('div.sf-dialog-head', null, [
-        opts.lead || null,
-        opts.lead || opts.sub ? U.el('div.sf-dialog-heading', null, [title, opts.sub || null]) : title,
-        U.el('button.sf-dialog-x', {
-          type: 'button', 'aria-label': 'Close',
-          onClick: function () { entry.close(); }
-        }, '×')
-      ]),
+      opts.sheet ? U.el('div.sf-sheet-grab', { 'aria-hidden': 'true' }) : null,
+      head,
       opts.body,
       opts.footer
     ]);
+    if (opts.sheet) swipeToClose(dialog, function () { entry.close(); });
 
-    var scrim = U.el('div.sf-scrim', {
+    var scrim = U.el('div.sf-scrim' + (opts.sheet ? '.sf-scrim-sheet' : ''), {
       onMousedown: function (e) { if (e.target === scrim) entry.close(); }
     }, [dialog]);
 
@@ -93,6 +100,35 @@
 
     return entry;
   };
+
+  /* A sheet follows a finger dragging its handle or header down, and
+   * closes past a third of its height or on a quick flick; otherwise it
+   * springs back. Only while it is a sheet. */
+  function swipeToClose(dialog, close) {
+    var start = null, dy = 0, at = 0;
+    dialog.addEventListener('pointerdown', function (e) {
+      if (!root.matchMedia || !root.matchMedia(SHEET).matches) return;
+      if (!e.target.closest('.sf-sheet-grab, .sf-dialog-head') || e.target.closest('button')) return;
+      start = e.clientY; dy = 0; at = e.timeStamp;
+      dialog.setPointerCapture(e.pointerId);
+      dialog.classList.add('is-dragging');
+    });
+    dialog.addEventListener('pointermove', function (e) {
+      if (start === null) return;
+      dy = Math.max(0, e.clientY - start);
+      dialog.style.transform = 'translateY(' + dy + 'px)';
+    });
+    function end(e) {
+      if (start === null) return;
+      var flick = dy > 40 && dy / Math.max(1, e.timeStamp - at) > 0.6;
+      start = null;
+      dialog.classList.remove('is-dragging');
+      if (e.type === 'pointerup' && (dy > dialog.offsetHeight / 3 || flick)) { close(); return; }
+      dialog.style.transform = '';
+    }
+    dialog.addEventListener('pointerup', end);
+    dialog.addEventListener('pointercancel', end);
+  }
 
   function focusable(node) {
     return Array.prototype.filter.call(

@@ -50,6 +50,17 @@ async function fresh(query = '') {
 }
 
 const count = (sel) => page.$$eval(sel, (n) => n.length);
+
+/* What the cron lines call. */
+const SCRIPT = "/usr/bin/php -f '/usr/local/emhttp/plugins/simple.folders/scripts/schedule.php'";
+
+/* A time in the schedule dialog, by its part's title and its label. */
+const setTime = (part, label, value) => page.evaluate((p, l, v) => {
+  const sec = [...document.querySelectorAll('.sf-sch-sec')].find((s) => s.querySelector('.sf-sch-title').textContent === p);
+  const input = [...sec.querySelectorAll('.sf-sch-field')].find((f) => f.firstChild.textContent === l).querySelector('input');
+  input.value = v;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}, part, label, value);
 const text  = (sel) => page.$eval(sel, (n) => n.textContent.trim()).catch(() => null);
 
 /* ------------------------------------------------------------------
@@ -285,21 +296,21 @@ const TESTS = [
         name: 'Media', meta: '5 s apart', pill: '4 running', segs: 5, banner: '2 updates ready',
         strip: [['Start all', '1 stopped', true], ['Stop all', '4 up', true],
                 ['Restart all', '4 running', true], ['Pause all', '4 running', true]],
-        list: ['Check for updates', 'Edit folder…'], position: '1st of 3', moves: [false, true],
+        list: ['Check for updates', 'Edit folder…', 'Schedule…'], position: '1st of 3', moves: [false, true],
         chips: [['plex', true], ['qbittorrent', true], ['prowlarr', false], ['sonarr', true], ['radarr', true]],
         foot: [['Force update all…', true], ['Delete folder…', true]] }],
       ['f-home', {
         name: 'Smart home', meta: '10 s apart', pill: '2 running', segs: 3, banner: '1 update ready',
         strip: [['Start all', 'all up', false], ['Stop all', '3 up', true],
                 ['Restart all', '2 running', true], ['Resume all', '1 paused', true]],
-        list: ['Check for updates', 'Edit folder…'], position: '2nd of 3', moves: [true, true],
+        list: ['Check for updates', 'Edit folder…', 'Schedule…'], position: '2nd of 3', moves: [true, true],
         chips: [['zigbee2mqtt', false], ['homeassistant', true]],
         foot: [['Force update all…', true], ['Delete folder…', true]] }],
       ['f-ai', {
         name: 'AI', meta: 'no delay', pill: '2 running', segs: 2, banner: null,
         strip: [['Start all', 'all up', false], ['Stop all', '2 up', true],
                 ['Restart all', '2 running', true], ['Pause all', '2 running', true]],
-        list: ['Check for updates', 'Edit folder…'], position: '3rd of 3', moves: [true, false],
+        list: ['Check for updates', 'Edit folder…', 'Schedule…'], position: '3rd of 3', moves: [true, false],
         chips: [['open-webui', true]],
         foot: [['Force update all…', true], ['Delete folder…', true]] }]
     ];
@@ -373,7 +384,7 @@ const TESTS = [
 
     const enabled = await page.$$eval('.sf-fm button:not([disabled])', (n) => n.map((b) =>
       b.getAttribute('aria-label') || (b.querySelector('.sf-ctm-chip-name, .sf-menu-label') || b).textContent.trim()));
-    ok(JSON.stringify(enabled) === '["Edit folder…","Move Smart home up","Move Smart home down","homeassistant"]',
+    ok(JSON.stringify(enabled) === '["Edit folder…","Schedule…","Move Smart home up","Move Smart home down","homeassistant"]',
        `still enabled while busy: ${JSON.stringify(enabled)}`);
     await settle();
     await shot('05b-folder-popover-busy');
@@ -1376,9 +1387,11 @@ const TESTS = [
   }),
 
   /* ---------------------------------------------------------------------
-   * Container schedules (fixtures/schedules.json): plex restarts Mon and
-   * Thu at 04:00 and updates itself, homeassistant restarts daily at 05:30,
-   * ollama is off from 01:00 to 07:00, sonarr and radarr update themselves.
+   * Schedules (fixtures/schedules.json): plex restarts Mon and Thu at 04:00
+   * and updates itself daily at 03:00, radarr updates at 03:00 and sonarr
+   * at 04:00, homeassistant restarts daily at 05:30, ollama is off from
+   * 01:00 to 07:00. The AI folder restarts on Sundays at 04:30; ollama is
+   * switched off there, so only open-webui follows it.
    * ------------------------------------------------------------------- */
   t('the Schedule column shows each container\'s schedule, and folders count them', async () => {
     await fresh();
@@ -1387,17 +1400,20 @@ const TESTS = [
     const cell = (sel) => page.$eval(sel, (r, i) => [...r.children[i].querySelectorAll('.sf-sched-chip')].map((c) => c.textContent.trim()).join('|') || r.children[i].textContent.trim(), col);
 
     const want = {
-      plex: 'Mon, Thu 04:00|Auto-update',
+      plex: 'Mon, Thu 04:00|Update daily 03:00',
       homeassistant: 'Daily 05:30',
       ollama: 'Off 01:00–07:00',
-      sonarr: 'Auto-update',
+      sonarr: 'Update daily 04:00',
+      'open-webui': 'Sun 04:30',
       qbittorrent: '—'
     };
     for (const [name, chips] of Object.entries(want)) {
       const got = await cell(`.sf-row-ct[data-container="${name}"]`);
       ok(got === chips, `${name}: "${got}", wanted "${chips}"`);
     }
-    for (const [id, n] of [['f-media', '3 scheduled'], ['f-home', '1 scheduled'], ['f-ai', '1 scheduled']]) {
+    const from = await page.$eval('.sf-row-ct[data-container="open-webui"] .sf-sched-chip', (c) => c.title);
+    ok(from === 'AI\'s schedule: restarts', `open-webui's chip should say it is the folder's: "${from}"`);
+    for (const [id, n] of [['f-media', '3 scheduled'], ['f-home', '1 scheduled'], ['f-ai', 'Sun 04:30']]) {
       const got = await cell(`.sf-row-folder[data-folder="${id}"]`);
       ok(got === n, `${id}: "${got}"`);
     }
@@ -1448,21 +1464,26 @@ const TESTS = [
     ok(await page.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Restart on a schedule', 'focus starts on the first switch');
 
     await page.click('[aria-label="Restart on a schedule"]');
-    const pressed = () => page.$$eval('.sf-sch-day[aria-pressed="true"]', (n) => n.map((b) => b.textContent));
-    ok(JSON.stringify(await pressed()) === '["Su"]', `a new restart starts on Sunday: ${JSON.stringify(await pressed())}`);
-    await page.click('[aria-label="Monday"]');
-    await page.click('[aria-label="Wednesday"]');
-    const setTime = (label, value) => page.evaluate((l, v) => {
-      const input = [...document.querySelectorAll('.sf-sch-field')].find((f) => f.firstChild.textContent === l).querySelector('input');
-      input.value = v;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }, label, value);
-    await setTime('Time', '02:30');
+    const pressed = (group) => page.$$eval(`[aria-label="${group}"] .sf-sch-day[aria-pressed="true"]`, (n) => n.map((b) => b.textContent).join());
+    ok(await pressed('Restart days') === 'Su', `a new restart starts on Sunday: ${await pressed('Restart days')}`);
+    await page.click('[aria-label="Restart days"] [aria-label="Monday"]');
+    await page.click('[aria-label="Restart days"] [aria-label="Wednesday"]');
+    await setTime('Restart', 'Time', '02:30');
 
     await page.click('[aria-label="Turn off for some hours"]');
-    await setTime('Stop at', '00:30');
-    await setTime('Start at', '06:00');
+    await setTime('Off hours', 'Stop at', '00:30');
+    await setTime('Off hours', 'Start at', '06:00');
+
     await page.click('[aria-label="Update automatically"]');
+    ok(await pressed('Update days') === 'Mo,Tu,We,Th,Fr,Sa,Su', `a new auto-update starts on every day: ${await pressed('Update days')}`);
+    const summary = () => text('.sf-sch-sum');
+    ok(await summary() === 'Checks every day at 03:00, and installs a new version when there is one.', `summary: ${await summary()}`);
+    await page.click('[aria-label="Update days"] [aria-label="Saturday"]');
+    await page.click('[aria-label="Update days"] [aria-label="Sunday"]');
+    await setTime('Auto-update', 'Time', '05:15');
+    ok(await summary() === 'Checks Monday to Friday at 05:15, and installs a new version when there is one.', `summary: ${await summary()}`);
+    ok(await count('.sf-dialog input[type="time"]') === 4, 'on a desktop the times are the browser\'s own fields');
+    ok(await count('.sf-dialog-sheet .sf-tw-row') === 0, 'and no wheel');
     await settle();
     await shot('30-schedule-dialog');
 
@@ -1470,23 +1491,38 @@ const TESTS = [
     await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
 
     const chips = await page.$$eval('.sf-row-ct[data-container="qbittorrent"] .sf-sched-chip', (n) => n.map((c) => c.textContent));
-    ok(JSON.stringify(chips) === '["Mon, Wed, Sun 02:30","Off 00:30–06:00","Auto-update"]', `chips were ${JSON.stringify(chips)}`);
+    ok(JSON.stringify(chips) === '["Mon, Wed, Sun 02:30","Off 00:30–06:00","Update Mon–Fri 05:15"]', `chips were ${JSON.stringify(chips)}`);
     ok(await page.$eval('.sf-row-folder[data-folder="f-media"]', (r) => r.textContent.includes('4 scheduled')), 'Media should count it');
 
     const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
     ok(JSON.stringify(data.schedules.qbittorrent) === JSON.stringify({
-      restart: { days: [1, 3, 7], time: '02:30' }, off: { stop: '00:30', start: '06:00' }, update: true
+      restart: { days: [1, 3, 7], time: '02:30' }, off: { stop: '00:30', start: '06:00' }, update: { days: [1, 2, 3, 4, 5], time: '05:15' }
     }), `stored as ${JSON.stringify(data.schedules.qbittorrent)}`);
 
     const cron = readFileSync(join(HERE, '../state/config/schedules.cron'), 'utf8');
-    const script = "/usr/bin/php -f '/usr/local/emhttp/plugins/simple.folders/scripts/schedule.php'";
     for (const line of [
-      `30 2 * * 0,1,3 ${script} 'restart' 'qbittorrent' > /dev/null 2>&1`,
-      `30 0 * * * ${script} 'stop' 'qbittorrent' > /dev/null 2>&1`,
-      `0 6 * * * ${script} 'start' 'qbittorrent' > /dev/null 2>&1`,
-      `0 3 * * * ${script} 'update' > /dev/null 2>&1`
+      `30 2 * * 0,1,3 ${SCRIPT} 'restart' 'qbittorrent' > /dev/null 2>&1`,
+      `30 0 * * * ${SCRIPT} 'stop' 'qbittorrent' > /dev/null 2>&1`,
+      `0 6 * * * ${SCRIPT} 'start' 'qbittorrent' > /dev/null 2>&1`,
+      `0 3 * * * ${SCRIPT} 'update' '03:00' > /dev/null 2>&1`,
+      `15 5 * * 1,2,3,4,5 ${SCRIPT} 'update' '05:15' > /dev/null 2>&1`
     ]) ok(cron.split('\n').includes(line), `cron should have: ${line}\n${cron}`);
-    ok(cron.split('\n').filter((l) => l.includes("'update'")).length === 1, 'one line runs every auto-update');
+    ok(cron.split('\n').filter((l) => l.includes("'update' '03:00'")).length === 1, 'one line runs every auto-update at 03:00');
+  }),
+
+  t('an auto-update with no day picked is no auto-update', async () => {
+    await fresh();
+    await openContainer('sonarr');
+    await clickButton('.sf-ctm-list', 'Schedule…Update daily 04:00');
+    await page.waitForSelector('.sf-dialog .sf-sch', { timeout: 3000 });
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+      await page.click(`[aria-label="Update days"] [aria-label="${day}"]`);
+    }
+    ok(await text('.sf-sch-sum') === 'Pick at least one day.', `summary: ${await text('.sf-sch-sum')}`);
+    await clickButton('.sf-dialog-foot', 'Save');
+    await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+    const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+    ok(!('sonarr' in data.schedules), `sonarr should have nothing left: ${JSON.stringify(data.schedules.sonarr)}`);
   }),
 
   t('Cancel keeps a schedule, a bad one is refused, and an empty one removes it', async () => {
@@ -1503,7 +1539,7 @@ const TESTS = [
     await page.click('[aria-label="Update automatically"]');
     await clickButton('.sf-dialog-foot', 'Cancel');
     await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
-    ok(await chips() === 'Mon, Thu 04:00|Auto-update', `Cancel changed the schedule: ${await chips()}`);
+    ok(await chips() === 'Mon, Thu 04:00|Update daily 03:00', `Cancel changed the schedule: ${await chips()}`);
 
     await open();
     await page.click('[aria-label="Turn off for some hours"]');
@@ -1543,6 +1579,166 @@ const TESTS = [
     ok(look.day !== look.dialog && look.text !== look.dialog, `the light accent and text should show: ${JSON.stringify(look)}`);
     await settle();
     await shot('31-schedule-light');
+  }),
+
+  t('a folder\'s Schedule… lists its members, each following it or keeping its own', async () => {
+    await fresh();
+    await page.click('.sf-row-folder[data-folder="f-ai"] .sf-folder-icon');
+    await page.waitForSelector('.sf-fm', { timeout: 3000 });
+    const hint = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('.sf-fm .sf-menu-item')].find((n) => n.querySelector('.sf-menu-label').textContent === 'Schedule…');
+      return b ? (b.querySelector('.sf-menu-hint') || {}).textContent || '' : null;
+    });
+    ok(hint === 'Sun 04:30', `Schedule… should show the folder's restart: ${JSON.stringify(hint)}`);
+    await clickFolderControl('Schedule…');
+    await page.waitForSelector('.sf-dialog .sf-sch-mem', { timeout: 3000 });
+    ok(await text('.sf-dialog-title') === 'AI', 'the dialog is for the folder');
+    ok(await text('.sf-dialog .sf-sch-state') === 'Folder · 2 containers', `sub: ${await text('.sf-dialog .sf-sch-state')}`);
+    const descs = await page.$$eval('.sf-sch-desc', (n) => n.map((d) => d.textContent));
+    ok(JSON.stringify(descs) === JSON.stringify(['The whole folder, in its start order', 'Stopped last to first, started first to last', 'Each container with a new version']),
+       `descriptions: ${JSON.stringify(descs)}`);
+
+    const members = () => page.$$eval('.sf-sch-mem-row', (rows) => rows.map((r) => [
+      r.querySelector('.sf-sch-mem-num').textContent, r.querySelector('.sf-sch-mem-name').textContent,
+      r.querySelector('.sf-switch').getAttribute('aria-pressed'), r.querySelector('.sf-sch-mem-desc').textContent].join('|')));
+    ok(await text('.sf-sch-mem-title') === '1 of 2 containers follow it', `head: ${await text('.sf-sch-mem-title')}`);
+    ok(JSON.stringify(await members()) === JSON.stringify(['1|ollama|false|Own schedule: Off 01:00–07:00', '2|open-webui|true|Folder schedule']),
+       `members: ${JSON.stringify(await members())}`);
+
+    await page.click('[aria-label="ollama follows the folder"]');
+    ok(await text('.sf-sch-mem-title') === 'All 2 containers follow it', `head: ${await text('.sf-sch-mem-title')}`);
+    ok((await members())[0] === '1|ollama|true|Folder schedule; its own is set aside', `ollama: ${(await members())[0]}`);
+    await page.click('[aria-label="Update automatically"]');
+    await settle();
+    await shot('32-folder-schedule');
+    await clickButton('.sf-dialog-foot', 'Save');
+    await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+
+    const chips = (sel) => page.$$eval(`${sel} .sf-sched-chip`, (n) => n.map((c) => c.textContent).join('|'));
+    ok(await chips('.sf-row-folder[data-folder="f-ai"]') === 'Sun 04:30|Update daily 03:00', `AI: ${await chips('.sf-row-folder[data-folder="f-ai"]')}`);
+    ok(await chips('.sf-row-ct[data-container="ollama"]') === 'Sun 04:30|Update daily 03:00', `ollama follows it now: ${await chips('.sf-row-ct[data-container="ollama"]')}`);
+    const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+    ok(JSON.stringify(data.folderSchedules['f-ai']) === JSON.stringify({
+      restart: { days: [7], time: '04:30' }, update: { days: [1, 2, 3, 4, 5, 6, 7], time: '03:00' }, skip: []
+    }), `stored as ${JSON.stringify(data.folderSchedules['f-ai'])}`);
+    ok(JSON.stringify(data.schedules.ollama) === JSON.stringify({ off: { stop: '01:00', start: '07:00' } }), 'ollama\'s own is kept');
+    const cron = readFileSync(join(HERE, '../state/config/schedules.cron'), 'utf8');
+    ok(cron.split('\n').includes(`30 4 * * 0 ${SCRIPT} 'folder-restart' 'f-ai' > /dev/null 2>&1`), `cron:\n${cron}`);
+
+    /* ollama's own dialog says why its own does not run. */
+    await openContainer('ollama');
+    await clickButton('.sf-ctm-list', 'Schedule…Sun 04:30');
+    await page.waitForSelector('.sf-dialog .sf-sch', { timeout: 3000 });
+    ok(await text('.sf-sch-note-title') === 'Follows the AI folder’s schedule', `note: ${await text('.sf-sch-note-title')}`);
+    ok(await page.$eval('[aria-label="Turn off for some hours"]', (b) => b.getAttribute('aria-pressed')) === 'true', 'its own off hours are still there');
+  }),
+
+  t('a folder\'s schedule switched off gives its members their own back', async () => {
+    await fresh();
+    await page.click('.sf-row-folder[data-folder="f-ai"] .sf-kebab');
+    await page.waitForSelector('.sf-fm', { timeout: 3000 });
+    await clickFolderControl('Schedule…');
+    await page.waitForSelector('.sf-dialog .sf-sch-mem', { timeout: 3000 });
+    await page.click('[aria-label="Restart on a schedule"]');
+    const subs = await page.$$eval('.sf-sch-mem-desc', (n) => n.map((d) => d.textContent));
+    ok(JSON.stringify(subs) === JSON.stringify(['Own schedule: Off 01:00–07:00', 'No schedule']), `with nothing on: ${JSON.stringify(subs)}`);
+    await clickButton('.sf-dialog-foot', 'Save');
+    await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+    const cell = (sel) => page.$eval(sel, (r) => r.querySelector('.sf-cell-name') && [...r.querySelectorAll('.sf-sched-chip')].map((c) => c.textContent).join('|'));
+    ok(await cell('.sf-row-ct[data-container="open-webui"]') === '', 'open-webui has no schedule now');
+    ok(await page.$eval('.sf-row-folder[data-folder="f-ai"]', (r) => r.textContent.includes('1 scheduled')), 'AI counts ollama\'s own');
+    const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+    ok(!('f-ai' in data.folderSchedules), 'the folder\'s schedule is gone');
+    ok(!readFileSync(join(HERE, '../state/config/schedules.cron'), 'utf8').includes('folder-restart'), 'and its cron line');
+  }),
+
+  t('deleting a folder deletes its schedule', async () => {
+    await fresh();
+    const status = await page.evaluate(() => {
+      const body = new URLSearchParams({ action: 'delete', id: 'f-ai', csrf_token: '0123456789ABCDEF' });
+      return fetch('/plugins/simple.folders/include/Folders.php', { method: 'POST', body }).then((r) => r.status);
+    });
+    ok(status === 200, `delete answered ${status}`);
+    const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+    ok(!('f-ai' in data.folderSchedules), `still there: ${JSON.stringify(data.folderSchedules)}`);
+  }),
+
+  t('on a phone a schedule rises from the bottom, and its times turn on a wheel', async () => {
+    /* Before loading: a change to isMobile reloads the page. */
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await fresh();
+    try {
+      await openContainer('plex');
+      await clickButton('.sf-ctm-list', 'Schedule…Mon, Thu 04:00');
+      await page.waitForSelector('.sf-dialog-sheet .sf-sch', { timeout: 3000 });
+      await settle();
+      const box = await page.$eval('.sf-dialog-sheet', (d) => { const r = d.getBoundingClientRect(); return [r.left, r.top, r.width, r.bottom].map(Math.round); });
+      ok(JSON.stringify(box) === '[0,60,390,844]', `the sheet should fill the width from 60px down: ${JSON.stringify(box)}`);
+      ok(await page.$eval('.sf-sheet-grab', (g) => getComputedStyle(g).display) === 'block', 'with a handle');
+      ok(await count('.sf-dialog input[type="time"]') === 0, 'no browser time fields');
+
+      const rows = () => page.$$eval('.sf-tw-row', (n) => n.filter((r) => r.offsetParent).map((r) => r.textContent));
+      ok(JSON.stringify(await rows()) === '["Time04:00","Time03:00"]', `time rows: ${JSON.stringify(await rows())}`);
+      const wheel = (i) => page.$$eval('.sf-tw-wheel:not([hidden]) .sf-tw-col', (cols, k) => [...cols[k].querySelectorAll('.sf-tw-i')].map((x) => x.textContent).join(' '), i);
+      const value = () => page.$eval('.sf-tw-row.is-open .sf-tw-value', (v) => v.textContent);
+
+      await page.click('[aria-label="Restart days"] ~ .sf-tw-group .sf-tw-row');
+      ok(await page.$eval('.sf-tw-row.is-open', (r) => r.getAttribute('aria-expanded')) === 'true', 'the row opens its wheel');
+      ok(await wheel(0) === '02 03 04 05 06' && await wheel(1) === '50 55 00 05 10', `wheels: ${await wheel(0)} / ${await wheel(1)}`);
+
+      /* A tap on a number picks it. */
+      const item = async (col, o) => (await page.$$('.sf-tw-wheel:not([hidden]) .sf-tw-col'))[col].$(`.sf-tw-i[data-o="${o}"]`);
+      await (await item(0, 2)).click();
+      ok(await value() === '06:00', `a tap on 06: ${await value()}`);
+
+      /* A finger dragging the minutes up two rows turns them two steps on. */
+      const m = await (await item(1, 0)).boundingBox();
+      await page.mouse.move(m.x + m.width / 2, m.y + m.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(m.x + m.width / 2, m.y + m.height / 2 - 74, { steps: 8 });
+      await page.mouse.up();
+      ok(await value() === '06:10', `a drag up two rows: ${await value()}`);
+
+      /* The arrow keys and the mouse wheel too. */
+      await page.focus('.sf-tw-wheel:not([hidden]) .sf-tw-col[aria-label="Hour"]');
+      await page.keyboard.press('ArrowDown');
+      ok(await value() === '05:10', `ArrowDown on the hours: ${await value()}`);
+      const mm = await (await item(1, 0)).boundingBox();
+      await page.mouse.move(mm.x + 5, mm.y + 5);
+      await page.mouse.wheel({ deltaY: 36 });
+      await page.waitForFunction(() => document.querySelector('.sf-tw-row.is-open .sf-tw-value').textContent === '05:15', { timeout: 2000 })
+        .catch(() => {});
+      ok(await value() === '05:15', `the mouse wheel: ${await value()}`);
+      ok(await page.$eval('.sf-tw-wheel:not([hidden]) .sf-tw-col[aria-label="Minutes"]', (c) => c.getAttribute('aria-valuetext')) === '15', 'the wheel tells assistive tech its value');
+      await settle();
+      await shot('33-schedule-phone-wheel');
+
+      /* One wheel at a time. */
+      await page.click('[aria-label="Update days"] ~ .sf-tw-group .sf-tw-row');
+      ok(await count('.sf-tw-wheel:not([hidden])') === 1 && await value() === '03:00', 'opening another closes the first');
+
+      await clickButton('.sf-dialog-foot', 'Save');
+      await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+      const data = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+      ok(data.schedules.plex.restart.time === '05:15', `stored ${JSON.stringify(data.schedules.plex)}`);
+
+      /* A swipe down on the header closes it, saving nothing. */
+      await openContainer('plex');
+      await clickButton('.sf-ctm-list', 'Schedule…Mon, Thu 05:15');
+      await page.waitForSelector('.sf-dialog-sheet .sf-sch', { timeout: 3000 });
+      await settle();
+      await page.click('[aria-label="Update automatically"]');
+      const h = await page.$eval('.sf-dialog-title', (t) => { const r = t.getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; });
+      await page.mouse.move(h.x, h.y);
+      await page.mouse.down();
+      await page.mouse.move(h.x, h.y + 400, { steps: 10 });
+      await page.mouse.up();
+      await page.waitForFunction(() => !document.querySelector('.sf-dialog'), { timeout: 3000 });
+      const after = await page.evaluate(() => fetch('/plugins/simple.folders/include/Data.php').then((r) => r.json()));
+      ok(!!after.schedules.plex.update, 'nothing was saved');
+    } finally {
+      await page.setViewport({ width: 1440, height: 1000 });
+    }
   }),
 
   t('the container popover keeps its details folded until asked', async () => {
