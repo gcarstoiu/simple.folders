@@ -40,72 +40,116 @@ $CMD = "/usr/bin/php -f '/usr/local/emhttp/plugins/simple.folders/scripts/schedu
 
 /* ------------------------------------------------------------------ */
 
-check('a schedule is stored in one shape', function () {
+$DAILY = [1, 2, 3, 4, 5, 6, 7];
+
+check('a schedule is stored in one shape', function () use ($DAILY) {
   same(sf_schedule_normalise([
     'restart' => ['days' => [4, 1, 4, 9, 0], 'time' => '04:00'],
     'off'     => ['stop' => '01:00', 'start' => '07:00'],
-    'update'  => 'true',
+    'update'  => ['days' => [7, 6, 6], 'time' => '02:15'],
   ]), [
     'restart' => ['days' => [1, 4], 'time' => '04:00'],
     'off'     => ['stop' => '01:00', 'start' => '07:00'],
-    'update'  => true,
+    'update'  => ['days' => [6, 7], 'time' => '02:15'],
   ]);
 });
 
-check('nothing on is no schedule, and no day picked is no restart', function () {
-  same(sf_schedule_normalise(['restart' => null, 'off' => null, 'update' => false]), null);
+check('version 1\'s auto-update, a plain true, is every day at 03:00', function () use ($DAILY) {
+  same(sf_schedule_normalise(['update' => true]), ['update' => ['days' => $DAILY, 'time' => '03:00']]);
+  same(sf_schedule_normalise(['update' => 'true']), ['update' => ['days' => $DAILY, 'time' => '03:00']]);
+  @mkdir(SF_CONFIG_DIR, 0755, true);
+  file_put_contents(SF_SCHEDULES, json_encode(['version' => 1, 'containers' => [
+    'plex' => ['restart' => ['days' => [1, 4], 'time' => '04:00'], 'update' => true]]]));
+  same(sf_schedules_load(), ['containers' => ['plex' => [
+    'restart' => ['days' => [1, 4], 'time' => '04:00'],
+    'update'  => ['days' => $DAILY, 'time' => '03:00']]], 'folders' => []]);
+});
+
+check('nothing on is no schedule, and no day picked is no restart or update', function () {
+  same(sf_schedule_normalise(['restart' => null, 'off' => null, 'update' => null]), null);
+  same(sf_schedule_normalise(['update' => false]), null);
   same(sf_schedule_normalise(['restart' => ['days' => [], 'time' => '04:00']]), null);
-  same(sf_schedule_normalise(['update' => true]), ['update' => true]);
+  same(sf_schedule_normalise(['update' => ['days' => [], 'time' => '03:00']]), null);
 });
 
 check('bad times are refused', function () {
   throws(fn() => sf_schedule_normalise(['restart' => ['days' => [1], 'time' => '24:00']]), '24:00');
   throws(fn() => sf_schedule_normalise(['restart' => ['days' => [1], 'time' => '4:00']]), '4:00');
+  throws(fn() => sf_schedule_normalise(['update' => ['days' => [1], 'time' => '']]), 'an update with no time');
   throws(fn() => sf_schedule_normalise(['off' => ['stop' => '01:00', 'start' => '']]), 'an empty start');
   throws(fn() => sf_schedule_normalise(['off' => ['stop' => '01:00', 'start' => '01:00']]), 'the same stop and start');
 });
 
-check('a loaded map drops what it cannot use', function () {
+check('a folder\'s schedule keeps the members it skips; nothing on drops it, skips and all', function () {
+  same(sf_schedule_normalise(['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => ['sonarr', 'Plex', '../x', 'sonarr']], true),
+       ['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => ['Plex', 'sonarr']]);
+  same(sf_schedule_normalise(['restart' => ['days' => [7], 'time' => '04:00']], true),
+       ['restart' => ['days' => [7], 'time' => '04:00'], 'skip' => []]);
+  same(sf_schedule_normalise(['skip' => ['plex']], true), null);
+  same(sf_schedule_normalise(['restart' => ['days' => [7], 'time' => '04:00'], 'skip' => ['plex']]),
+       ['restart' => ['days' => [7], 'time' => '04:00']], 'a container has no skip');
+});
+
+check('a loaded map drops what it cannot use', function () use ($DAILY) {
   same(sf_schedules_clean([
     'plex'      => ['update' => true],
     '../etc'    => ['update' => true],
     'radarr'    => ['restart' => ['days' => [1], 'time' => 'noon']],
     'nothing'   => [],
-  ]), ['plex' => ['update' => true]]);
+  ]), ['plex' => ['update' => ['days' => $DAILY, 'time' => '03:00']]]);
+  same(sf_folder_schedules_clean([
+    'f-media' => ['update' => true],
+    'F Media' => ['update' => true],
+    'f-ai'    => ['skip' => ['ollama']],
+  ]), ['f-media' => ['update' => ['days' => $DAILY, 'time' => '03:00'], 'skip' => []]]);
 });
 
 check('cron lines: restart days, Sunday as 0, every day as *', function () use ($CMD) {
-  same(sf_schedules_cron_text([
+  same(sf_schedules_cron_text(['containers' => [
     'plex'          => ['restart' => ['days' => [1, 4], 'time' => '04:00']],
     'homeassistant' => ['restart' => ['days' => [1, 2, 3, 4, 5, 6, 7], 'time' => '05:30']],
     'redis'         => ['restart' => ['days' => [6, 7], 'time' => '23:05']],
-  ]),
+  ]]),
     "# Generated Simple Folders container schedules:\n".
     "0 4 * * 1,4 $CMD 'restart' 'plex' > /dev/null 2>&1\n".
     "30 5 * * * $CMD 'restart' 'homeassistant' > /dev/null 2>&1\n".
     "5 23 * * 0,6 $CMD 'restart' 'redis' > /dev/null 2>&1\n");
 });
 
-check('cron lines: off hours stop and start every day, one line for every auto-update', function () use ($CMD) {
+check('cron lines: off hours every day, folders, and one auto-update line per time on every day one is due', function () use ($CMD, $DAILY) {
   same(sf_schedules_cron_text([
-    'ollama' => ['off' => ['stop' => '01:00', 'start' => '07:00']],
-    'plex'   => ['update' => true],
-    'sonarr' => ['update' => true],
+    'containers' => [
+      'ollama' => ['off' => ['stop' => '01:00', 'start' => '07:00']],
+      'plex'   => ['update' => ['days' => $DAILY, 'time' => '03:00']],
+      'radarr' => ['update' => ['days' => [7], 'time' => '05:00']],
+      'sonarr' => ['update' => ['days' => [1], 'time' => '03:00']],
+    ],
+    'folders' => [
+      'f-ai'    => ['off' => ['stop' => '00:30', 'start' => '06:00'], 'skip' => []],
+      'f-media' => ['restart' => ['days' => [6], 'time' => '04:15'], 'update' => ['days' => [1, 3], 'time' => '05:00'], 'skip' => []],
+    ],
   ]),
     "# Generated Simple Folders container schedules:\n".
     "0 1 * * * $CMD 'stop' 'ollama' > /dev/null 2>&1\n".
     "0 7 * * * $CMD 'start' 'ollama' > /dev/null 2>&1\n".
-    "0 3 * * * $CMD 'update' > /dev/null 2>&1\n");
-  same(sf_schedules_cron_text([]), '');
+    "30 0 * * * $CMD 'folder-stop' 'f-ai' > /dev/null 2>&1\n".
+    "0 6 * * * $CMD 'folder-start' 'f-ai' > /dev/null 2>&1\n".
+    "15 4 * * 6 $CMD 'folder-restart' 'f-media' > /dev/null 2>&1\n".
+    "0 3 * * * $CMD 'update' '03:00' > /dev/null 2>&1\n".
+    "0 5 * * 0,1,3 $CMD 'update' '05:00' > /dev/null 2>&1\n");
+  same(sf_schedules_cron_text(['containers' => [], 'folders' => []]), '');
 });
 
-check('saving writes the schedules and the cron file; nothing left removes it', function () {
-  same(sf_schedules_save(['plex' => ['update' => true]]), true);
-  same(sf_schedules_load(), ['plex' => ['update' => true]]);
+check('saving writes the schedules and the cron file; nothing left removes it', function () use ($DAILY) {
+  same(sf_schedules_save(['containers' => ['plex' => ['update' => true]], 'folders' => ['f-ai' => ['restart' => ['days' => [7], 'time' => '04:30']]]]), true);
+  same(sf_schedules_load(), [
+    'containers' => ['plex' => ['update' => ['days' => $DAILY, 'time' => '03:00']]],
+    'folders'    => ['f-ai' => ['restart' => ['days' => [7], 'time' => '04:30'], 'skip' => []]]]);
+  same(json_decode(file_get_contents(SF_SCHEDULES), true)['version'], 2, 'stored as version 2');
   same(is_file(SF_SCHEDULES_CRON), true, 'cron file after a save');
-  same(sf_schedules_save([]), true);
+  same(sf_schedules_save(['containers' => [], 'folders' => []]), true);
   same(is_file(SF_SCHEDULES_CRON), false, 'cron file with nothing scheduled');
-  same(json_decode(file_get_contents(SF_SCHEDULES), true), ['version' => 1, 'containers' => []]);
+  same(json_decode(file_get_contents(SF_SCHEDULES), true), ['version' => 2, 'containers' => [], 'folders' => []]);
 });
 
 check('a job acts on what the container is doing', function () {
@@ -120,22 +164,37 @@ check('a job acts on what the container is doing', function () {
   same(sf_schedule_decide('restart', null), [null, 'no such container']);
 });
 
+check('a folder\'s schedule covers its members unless skipped; its members\' own are set aside', function () {
+  $folders = ['f-media' => ['name' => 'Media', 'members' => ['plex', 'sonarr', 'radarr'], 'delay' => 0, 'reverseStop' => true],
+              'f-ai'    => ['name' => 'AI', 'members' => ['ollama'], 'delay' => 0, 'reverseStop' => true]];
+  $all = ['containers' => [], 'folders' => ['f-media' => ['update' => ['days' => [1], 'time' => '03:00'], 'skip' => ['sonarr']]]];
+  same(sf_schedule_follows('plex', $folders, $all), 'f-media');
+  same(sf_schedule_follows('sonarr', $folders, $all), null, 'skipped');
+  same(sf_schedule_follows('ollama', $folders, $all), null, 'its folder has no schedule');
+  same(sf_schedule_follows('redis', $folders, $all), null, 'in no folder');
+  same(sf_schedule_covered('f-media', $folders, $all), ['plex', 'radarr']);
+});
+
 /* A fake server: containers by name, and Docker calls that change them.
  * Containers named in $fail do not change. */
-function fake(array $cts, array $fail = []): object {
+function fake(array $cts, array $fail = [], array $folders = []): object {
   $f = new stdClass;
   $f->cts = $cts;
+  $f->folders = $folders;
+  $f->today = 1;
   $f->calls = [];
   $f->log = [];
   $f->notes = [];
   $f->io = [
     'containers' => function () use ($f) { return $f->cts; },
+    'folders' => function () use ($f) { return $f->folders; },
     'docker' => function ($action, $id) use ($f, $fail) {
-      $f->calls[] = "$action $id";
       foreach ($f->cts as $n => $ct) {
         if ($ct['id'] !== $id) continue;
-        if (in_array($n, $fail, true)) return 'refused';
-        $f->cts[$n]['state'] = $action === 'stop' ? 'stopped' : 'running';
+        $f->calls[] = "$action $n";
+        if (in_array($n, $fail, true) || in_array("$n:$action", $fail, true)) return 'refused';
+        $to = ['restart' => ['running' => 'running'], 'stop' => ['running' => 'stopped', 'paused' => 'stopped'], 'start' => ['stopped' => 'running']][$action];
+        if (isset($to[$ct['state']])) $f->cts[$n]['state'] = $to[$ct['state']];
       }
       return true;
     },
@@ -144,47 +203,101 @@ function fake(array $cts, array $fail = []): object {
       $f->calls[] = 'update '.implode(',', $names);
       foreach ($names as $n) if (!in_array($n, $fail, true)) $f->cts[$n]['update'] = 0;
     },
+    'sleep' => function ($s) use ($f) { $f->calls[] = "wait $s"; },
+    'today' => function () use ($f) { return $f->today; },
     'notify' => function ($subject, $text) use ($f) { $f->notes[] = [$subject, $text]; },
     'log' => function ($line) use ($f) { $f->log[] = $line; },
   ];
   return $f;
 }
+$own = fn(array $containers) => ['containers' => $containers, 'folders' => []];
 
-check('restart, stop and start reach Docker and say what happened', function () {
+check('restart, stop and start reach Docker and say what happened', function () use ($own) {
   $cts = ['plex' => ['id' => 'a1', 'state' => 'running'], 'ollama' => ['id' => 'b2', 'state' => 'running']];
-  $s = ['plex' => ['restart' => ['days' => [1], 'time' => '04:00']], 'ollama' => ['off' => ['stop' => '01:00', 'start' => '07:00']]];
+  $s = $own(['plex' => ['restart' => ['days' => [1], 'time' => '04:00']], 'ollama' => ['off' => ['stop' => '01:00', 'start' => '07:00']]]);
   $f = fake($cts);
   same(sf_schedule_run('restart', 'plex', $s, $f->io), ['plex restarted']);
   same(sf_schedule_run('stop', 'ollama', $s, $f->io), ['ollama stopped for its off hours']);
   same(sf_schedule_run('start', 'ollama', $s, $f->io), ['ollama started after its off hours']);
-  same($f->calls, ['restart a1', 'stop b2', 'start b2']);
+  same($f->calls, ['restart plex', 'stop ollama', 'start ollama']);
   same(count($f->log), 3, 'every outcome is logged');
   same($f->notes, [], 'nothing is sent when a job works');
 });
 
-check('a job that is not due anything leaves the container alone', function () {
+check('a job that is not due anything leaves the container alone', function () use ($own) {
   $f = fake(['plex' => ['id' => 'a1', 'state' => 'stopped']]);
-  $s = ['plex' => ['restart' => ['days' => [1], 'time' => '04:00']]];
+  $s = $own(['plex' => ['restart' => ['days' => [1], 'time' => '04:00']]]);
   same(sf_schedule_run('restart', 'plex', $s, $f->io), ['restart plex: not running, so not restarted']);
   same(sf_schedule_run('restart', 'gone', $s, $f->io), ['restart gone: no longer scheduled, skipped']);
+  same(sf_schedule_run('stop', 'plex', $s, $f->io), ['stop plex: no longer scheduled, skipped'], 'it has no off hours');
   same($f->calls, []);
   same($f->notes, [], 'a job with nothing to do is not a failure');
 });
 
-check('a failed job sends one notification, naming the container, the action and what Docker said', function () {
-  $s = [
-    'plex'   => ['restart' => ['days' => [1], 'time' => '04:00'], 'off' => ['stop' => '01:00', 'start' => '07:00']],
-    'ollama' => ['off' => ['stop' => '01:00', 'start' => '08:00']],
-  ];
-  $f = fake(['plex' => ['id' => 'a1', 'state' => 'running'], 'ollama' => ['id' => 'b2', 'state' => 'stopped']], ['plex', 'ollama']);
-  same(sf_schedule_run('stop', 'plex', $s, $f->io), ['stop plex failed: it is running']);
-  same(sf_schedule_run('restart', 'plex', $s, $f->io), ['restart plex failed: it is running']);
-  same(sf_schedule_run('start', 'ollama', $s, $f->io), ['start ollama failed: it is stopped']);
-  same($f->notes, [
-    ['plex did not stop for its off hours at 01:00', 'Docker reports it as running. Docker answered: refused'],
-    ['plex did not restart at 04:00', 'Docker reports it as running. Docker answered: refused'],
-    ['ollama did not start again at 08:00', 'Docker reports it as stopped. Docker answered: refused'],
-  ]);
+check('a container\'s own job is set aside while its folder\'s schedule covers it', function () {
+  $folders = ['f-media' => ['name' => 'Media', 'members' => ['plex', 'sonarr'], 'delay' => 0, 'reverseStop' => true]];
+  $all = ['containers' => ['plex' => ['restart' => ['days' => [1], 'time' => '04:00']], 'sonarr' => ['restart' => ['days' => [1], 'time' => '04:00']]],
+          'folders' => ['f-media' => ['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => ['sonarr']]]];
+  $f = fake(['plex' => ['id' => 'a1', 'state' => 'running'], 'sonarr' => ['id' => 'b2', 'state' => 'running']], [], $folders);
+  same(sf_schedule_run('restart', 'plex', $all, $f->io), ["restart plex: set aside, the folder Media's schedule covers it"]);
+  same(sf_schedule_run('restart', 'sonarr', $all, $f->io), ['sonarr restarted'], 'skipped by the folder, so its own runs');
+  same($f->calls, ['restart sonarr']);
+});
+
+check('a folder restarts its running members: stopped last to first, started first to last with its delay', function () {
+  $folders = ['f-media' => ['name' => 'Media', 'members' => ['plex', 'sonarr', 'radarr', 'prowlarr', 'bazarr'], 'delay' => 5, 'reverseStop' => true]];
+  $all = ['containers' => [], 'folders' => ['f-media' => ['restart' => ['days' => [7], 'time' => '04:00'], 'skip' => ['bazarr']]]];
+  $f = fake([
+    'plex' => ['id' => 'a', 'state' => 'running'], 'sonarr' => ['id' => 'b', 'state' => 'running'], 'radarr' => ['id' => 'c', 'state' => 'running'],
+    'prowlarr' => ['id' => 'd', 'state' => 'stopped'], 'bazarr' => ['id' => 'e', 'state' => 'running'],
+  ], [], $folders);
+  same(sf_schedule_run('folder-restart', 'f-media', $all, $f->io),
+       ['Media: plex restarted', 'Media: sonarr restarted', 'Media: radarr restarted']);
+  same($f->calls, ['stop radarr', 'stop sonarr', 'stop plex', 'start plex', 'wait 5', 'start sonarr', 'wait 5', 'start radarr'],
+       'prowlarr is stopped and bazarr skipped, so neither is touched');
+  same($f->notes, []);
+
+  $folders['f-media']['reverseStop'] = false;
+  $folders['f-media']['delay'] = 0;
+  $f = fake(['plex' => ['id' => 'a', 'state' => 'running'], 'sonarr' => ['id' => 'b', 'state' => 'paused']], [], $folders);
+  sf_schedule_run('folder-restart', 'f-media', $all, $f->io);
+  same($f->calls, ['stop plex', 'start plex'], 'a paused member is left as it is, as Restart all does');
+});
+
+check('a folder\'s off hours stop its members in stop order and start them in start order', function () {
+  $folders = ['f-ai' => ['name' => 'AI', 'members' => ['ollama', 'open-webui', 'searxng'], 'delay' => 3, 'reverseStop' => true]];
+  $all = ['containers' => [], 'folders' => ['f-ai' => ['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => []]]];
+  $f = fake(['ollama' => ['id' => 'a', 'state' => 'running'], 'open-webui' => ['id' => 'b', 'state' => 'paused'], 'searxng' => ['id' => 'c', 'state' => 'stopped']], [], $folders);
+  same(sf_schedule_run('folder-stop', 'f-ai', $all, $f->io),
+       ['AI: ollama stopped for its off hours', 'AI: open-webui stopped for its off hours']);
+  same(sf_schedule_run('folder-start', 'f-ai', $all, $f->io),
+       ['AI: ollama started after its off hours', 'AI: open-webui started after its off hours', 'AI: searxng started after its off hours']);
+  same($f->calls, ['stop open-webui', 'stop ollama', 'start ollama', 'wait 3', 'start open-webui', 'wait 3', 'start searxng']);
+  same(sf_schedule_run('folder-start', 'f-ai', $all, $f->io), ['AI: already running']);
+  same(sf_schedule_run('folder-restart', 'f-ai', $all, $f->io), ['folder-restart f-ai: no longer scheduled, skipped']);
+  same(sf_schedule_run('folder-stop', 'f-gone', ['containers' => [], 'folders' => ['f-gone' => $all['folders']['f-ai']]], $f->io),
+       ['folder-stop f-gone: no such folder, skipped']);
+  same($f->notes, []);
+});
+
+check('a folder\'s failed run sends one notification, naming each container that failed', function () {
+  $folders = ['f-media' => ['name' => 'Media', 'members' => ['plex', 'sonarr', 'radarr'], 'delay' => 0, 'reverseStop' => true]];
+  $all = ['containers' => [], 'folders' => ['f-media' => ['restart' => ['days' => [7], 'time' => '04:00'], 'off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => []]]];
+  $cts = ['plex' => ['id' => 'a', 'state' => 'running'], 'sonarr' => ['id' => 'b', 'state' => 'running'], 'radarr' => ['id' => 'c', 'state' => 'running']];
+
+  $f = fake($cts, ['sonarr:start'], $folders);
+  same(sf_schedule_run('folder-restart', 'f-media', $all, $f->io),
+       ['Media: plex restarted', 'Media: radarr restarted', 'Media: sonarr failed, it is stopped']);
+  same($f->notes, [['sonarr in Media did not restart at 04:00', 'sonarr: Docker reports it as stopped and answered: refused.']]);
+
+  $f = fake($cts, ['plex:stop'], $folders);
+  sf_schedule_run('folder-restart', 'f-media', $all, $f->io);
+  same($f->calls, ['stop radarr', 'stop sonarr', 'stop plex', 'start sonarr', 'start radarr'], 'one that would not stop is not started');
+
+  $f = fake($cts, ['plex', 'radarr'], $folders);
+  sf_schedule_run('folder-stop', 'f-media', $all, $f->io);
+  same($f->notes, [['2 containers in Media did not stop for their off hours at 01:00',
+                    'radarr: Docker reports it as running and answered: refused. plex: Docker reports it as running and answered: refused.']]);
 });
 
 check('what Docker answered goes into the notice only when it is an error', function () {
@@ -195,35 +308,62 @@ check('what Docker answered goes into the notice only when it is an error', func
   same(sf_schedule_answer(' no such container '), 'no such container');
 });
 
-check('auto-update checks first and updates only what has a new version', function () {
+check('auto-update checks first and updates only what has a new version', function () use ($own, $DAILY) {
   $cts = [
     'plex'   => ['id' => 'a1', 'state' => 'running', 'update' => 1],
     'sonarr' => ['id' => 'b2', 'state' => 'running', 'update' => 0],
     'radarr' => ['id' => 'c3', 'state' => 'stopped', 'update' => 1],
     'redis'  => ['id' => 'd4', 'state' => 'running', 'update' => 1],
   ];
-  $s = ['plex' => ['update' => true], 'sonarr' => ['update' => true], 'radarr' => ['update' => true]];
+  $at3 = ['days' => $DAILY, 'time' => '03:00'];
+  $s = $own(['plex' => ['update' => $at3], 'sonarr' => ['update' => $at3], 'radarr' => ['update' => $at3]]);
   $f = fake($cts, ['radarr']);
-  same(sf_schedule_run('update', null, $s, $f->io), ['auto-update: plex updated', 'auto-update: radarr failed, its new version did not install']);
+  same(sf_schedule_run('update', '03:00', $s, $f->io), ['auto-update: plex updated', 'auto-update: radarr failed, its new version did not install']);
   same($f->calls, ['check', 'update plex,radarr']);
   same($f->notes, [['radarr did not update at 03:00', 'radarr: its new version did not install.']]);
 
   $f = fake(['sonarr' => ['id' => 'b2', 'state' => 'running', 'update' => 0]]);
-  same(sf_schedule_run('update', null, ['sonarr' => ['update' => true]], $f->io), ['auto-update: sonarr up to date']);
+  same(sf_schedule_run('update', '03:00', $own(['sonarr' => ['update' => $at3]]), $f->io), ['auto-update: sonarr up to date']);
   same($f->calls, ['check']);
-  same(sf_schedule_run('update', null, [], $f->io), ['auto-update: no container is set to update itself']);
+  same(sf_schedule_run('update', '03:00', $own([]), $f->io), ['auto-update at 03:00: nothing due today']);
+  same($f->calls, ['check'], 'nothing due, so no check');
   same($f->notes, [], 'nothing is sent when there was nothing to update');
 });
 
-check('one notification for an update run, however many containers failed in it', function () {
+check('auto-update runs only what is due at that time on that day, a folder\'s members first', function () use ($DAILY) {
+  $folders = ['f-media' => ['name' => 'Media', 'members' => ['sonarr', 'plex', 'radarr'], 'delay' => 0, 'reverseStop' => true]];
+  $all = [
+    'containers' => [
+      'plex'   => ['update' => ['days' => $DAILY, 'time' => '03:00']],        // set aside: Media covers it
+      'radarr' => ['update' => ['days' => [1], 'time' => '03:00']],           // skipped by Media: its own counts
+      'redis'  => ['update' => ['days' => [2], 'time' => '03:00']],           // not today
+      'nginx'  => ['update' => ['days' => $DAILY, 'time' => '04:00']],        // not this time
+      'immich' => ['update' => ['days' => [1, 3], 'time' => '03:00']],
+    ],
+    'folders' => ['f-media' => ['update' => ['days' => [1, 5], 'time' => '03:00'], 'skip' => ['radarr']]],
+  ];
+  $cts = [];
+  foreach (['sonarr', 'plex', 'radarr', 'redis', 'nginx', 'immich'] as $i => $n) $cts[$n] = ['id' => "i$i", 'state' => 'running', 'update' => 1];
+  $f = fake($cts, [], $folders);
+  sf_schedule_run('update', '03:00', $all, $f->io);
+  same($f->calls, ['check', 'update sonarr,plex,immich,radarr']);
+
+  $f = fake($cts, [], $folders);
+  $f->today = 2;
+  sf_schedule_run('update', '03:00', $all, $f->io);
+  same($f->calls, ['check', 'update redis'], 'on Tuesday');
+});
+
+check('one notification for an update run, however many containers failed in it', function () use ($own, $DAILY) {
   $cts = [
     'plex'   => ['id' => 'a1', 'state' => 'running', 'update' => 1],
     'radarr' => ['id' => 'c3', 'state' => 'running', 'update' => 1],
   ];
+  $at = ['days' => $DAILY, 'time' => '02:45'];
   $f = fake($cts, ['plex', 'radarr']);
   $f->io['update'] = function ($names) use ($f) { unset($f->cts['plex']); };
-  sf_schedule_run('update', null, ['plex' => ['update' => true], 'radarr' => ['update' => true]], $f->io);
-  same($f->notes, [['2 containers did not update at 03:00', 'plex: missing after its update. radarr: its new version did not install.']]);
+  sf_schedule_run('update', '02:45', $own(['plex' => ['update' => $at], 'radarr' => ['update' => $at]]), $f->io);
+  same($f->notes, [['2 containers did not update at 02:45', 'plex: missing after its update. radarr: its new version did not install.']]);
 });
 
 check('a saved column layout gets the Schedule column after Version', function () {
@@ -267,8 +407,10 @@ check('the script writes the cron lines from the saved schedules', function () u
   copy("$harness/fixtures/schedules.json", "$harness/state/config/schedules.json");
   same($cli('cron'), 0, 'exit code');
   $cron = (string)@file_get_contents("$harness/state/config/schedules.cron");
-  same(substr_count($cron, "\n"), 6, 'header and five lines');
+  same(substr_count($cron, "\n"), 8, 'header and seven lines');
   same(preg_match("#^0 4 \\* \\* 1,4 \\S+ -f '/usr/local/emhttp/plugins/simple.folders/scripts/schedule.php' 'restart' 'plex' > /dev/null 2>&1$#m", $cron), 1, 'plex restart line');
+  same(preg_match("#^30 4 \\* \\* 0 .* 'folder-restart' 'f-ai' #m", $cron), 1, 'the AI folder\'s restart line');
+  same(preg_match_all("#'update' '0[34]:00' #", $cron), 2, 'one update line at 03:00 and one at 04:00');
 });
 
 check('the script stops and starts a container for its off hours', function () use ($cli, $state) {
@@ -281,11 +423,26 @@ check('the script stops and starts a container for its off hours', function () u
   same($state('plex')['state'], 'running', 'after restart');
 });
 
-check('the script updates only the containers set to, and only when there is an update', function () use ($cli, $state) {
-  same($cli('update'), 0);
-  same($state('sonarr')['update'], 0, 'sonarr updated');
-  same($state('radarr')['update'], 0, 'radarr updated');
+check('the script updates only the containers due at that time, and only when there is an update', function () use ($cli, $state) {
+  same($cli('update', '03:00'), 0);
+  same($state('radarr')['update'], 0, 'radarr updated at 03:00');
+  same($state('sonarr')['update'], 1, 'sonarr updates at 04:00');
+  same($cli('update', '04:00'), 0);
+  same($state('sonarr')['update'], 0, 'sonarr updated at 04:00');
   same($state('homeassistant')['update'], 1, 'homeassistant is not set to update itself');
+});
+
+check('the script restarts a folder\'s members, but not one it skips', function () use ($cli, $state, $notices, $harness) {
+  same($cli('stop', 'ollama'), 0);
+  same($cli('HARNESS_FAIL=open-webui:start', 'folder-restart', 'f-ai'), 0);
+  same($state('ollama')['state'], 'stopped', 'ollama is skipped by the AI folder, so left stopped');
+  same($state('open-webui')['state'], 'stopped', 'open-webui was stopped, and its start failed');
+  same(array_column($notices(), 'subject'), ['open-webui in AI did not restart at 04:30']);
+  same($cli('folder-start', 'f-ai'), 0, 'no off hours: skipped');
+  same($state('open-webui')['state'], 'stopped');
+  same($cli('start', 'ollama'), 0);
+  same($cli('start', 'open-webui'), 0, 'not its own schedule, so skipped');
+  @unlink("$harness/state/notifications.log");
 });
 
 check('the script sends Unraid a warning when a job fails, and nothing when it works', function () use ($cli, $state, $notices) {
@@ -308,7 +465,9 @@ check('the script refuses what it does not know', function () use ($cli) {
   same($cli('reboot'), 2);
   same($cli('update', 'plex'), 2);
   same($cli('restart'), 2);
+  same($cli('folder-restart', '../x'), 2);
   same($cli('restart', 'nosuch'), 0, 'a name no longer scheduled is skipped, not an error');
+  same($cli('update'), 0, '2026.12.07a\'s line, should cron still hold it, is 03:00');
 });
 $wipe();
 

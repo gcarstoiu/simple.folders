@@ -33,9 +33,11 @@ last exited, with problems in amber; its image version, Compose stack, network
 and address. Columns can be hidden and reordered, and the layout is the same
 on every device.
 
-Any container can also run on a schedule, set from its menu: restart on the
-days you pick, stop for some hours every day and start again, or update itself
-at night. Cron runs the schedules, so they work with the page closed, and a
+Any container, or a whole folder, can also run on a schedule, set from its
+menu: restart on the days you pick, stop for some hours every day and start
+again, or update itself on the days and at the time you pick. A folder's
+schedule runs in its start order, and any container in it can keep its own
+instead. Cron runs the schedules, so they work with the page closed, and a
 run that fails leaves a warning in Unraid's notifications.
 
 Requires Unraid 7.2 or newer. Support through the repository's Issues page.

@@ -28,6 +28,7 @@ require_once __DIR__.'/lib/Columns.php';
 require_once __DIR__.'/lib/Schedules.php';
 
 $containers = sf_containers();
+$schedules  = sf_schedules_load();
 $folders    = sf_store_load();
 $assigned   = sf_resolve_membership($folders, $containers);
 
@@ -83,9 +84,10 @@ sf_ok([
     'restarting' => $restarting,
   ],
   'columns'    => sf_columns_load(),
-  /* Restart, off hours and auto-update, by container name. */
-  'schedules'  => (object)sf_schedules_load(),
-  'updateAt'   => SF_SCHEDULE_UPDATE_AT,
+  /* Restart, off hours and auto-update, by container name and by folder
+   * id. */
+  'schedules'       => (object)$schedules['containers'],
+  'folderSchedules' => (object)$schedules['folders'],
   /* Unraid's own container start order, as recorded in the autostart file.
    * Global Start/Stop from the action bar follow it, so a manual "start
    * everything" matches what happens at boot. */

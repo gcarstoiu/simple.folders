@@ -48,7 +48,7 @@
 
     Each container row also shows what Docker reports: how long it has been up, its health check and how it last exited, with restarting, unhealthy and error exits in amber; the image version, its Compose stack, its network and address, and its start delay. A Columns list hides and reorders the table's columns, and the layout is the same on every device.
 
-    Any container can also run on a schedule, set from its menu: restart on the days you pick, stop for some hours every day and start again, or update itself at night. Cron runs the schedules, so they work with the page closed, and a run that fails leaves a warning in Unraid's notifications.
+    Any container, or a whole folder, can also run on a schedule, set from its menu: restart on the days you pick, stop for some hours every day and start again, or update itself on the days and at the time you pick. A folder's schedule runs in its start order, and any container in it can keep its own instead. Cron runs the schedules, so they work with the page closed, and a run that fails leaves a warning in Unraid's notifications.
 
     Folder definitions and schedules are stored on the flash drive and survive reboots. No core Unraid file is modified.
   </Overview>

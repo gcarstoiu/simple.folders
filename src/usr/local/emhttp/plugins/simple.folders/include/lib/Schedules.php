@@ -1,5 +1,6 @@
 <?PHP
-/* simple.folders - container schedules: restart, off hours, auto-update.
+/* simple.folders - schedules: restart, off hours, auto-update, for one
+ * container or for a whole folder.
  * Copyright (C) 2026  gcarstoiu
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -8,15 +9,25 @@
  *
  * Shape on disk:
  *
- *   { "version": 1, "containers": { "<name>": {
+ *   { "version": 2,
+ *     "containers": { "<name>": {
  *       "restart": { "days": [1, 4], "time": "04:00" },
  *       "off":     { "stop": "01:00", "start": "07:00" },
- *       "update":  true } } }
+ *       "update":  { "days": [1, 2, 3, 4, 5, 6, 7], "time": "03:00" } } },
+ *     "folders": { "<folder id>": { the same parts, "skip": ["<name>"] } } }
  *
  * Days are ISO weekdays, 1 = Monday ... 7 = Sunday. A part that is off is
- * left out, and a container with nothing on is not listed at all. Keyed by
- * name, like folder members: an update recreates a container with a new id
- * but the same name.
+ * left out, and an entry with nothing on is not listed at all. Containers
+ * are keyed by name, like folder members: an update recreates a container
+ * with a new id but the same name. Version 1 stored auto-update as true,
+ * meaning every day at 03:00, and loads as exactly that.
+ *
+ * A folder's schedule covers its members, in its start order, except those
+ * in "skip". A member it covers runs on the folder's schedule alone; its own
+ * stays stored, set aside, and counts again once the member is skipped,
+ * leaves the folder, or the folder's schedule goes. Membership is worked out
+ * when a job runs, so a container that joins by rule or label is covered
+ * from then on.
  *
  * The schedules run from cron, in the server's local time. Each save rewrites
  * schedules.cron next to this file and runs Unraid's update_cron, as
@@ -27,11 +38,11 @@
 require_once __DIR__.'/Paths.php';
 require_once __DIR__.'/Guard.php';
 
-const SF_SCHEDULE_VERSION = 1;
+const SF_SCHEDULE_VERSION = 2;
 
-/* Auto-update has no time of its own: every container set to update itself
- * is checked, and updated if there is a new version, in one run at night. */
+/* What version 1's auto-update meant: every day, at this time. */
 const SF_SCHEDULE_UPDATE_AT = '03:00';
+const SF_SCHEDULE_EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 
 /* ------------------------------------------------------------------------
  * Validation
@@ -46,23 +57,36 @@ function sf_clean_time($raw): string {
   return $time;
 }
 
-/* One container's schedule in a known-good shape, or null when nothing is
- * on. Throws for a value the user can fix (a bad time); drops what cannot
- * be anything (a day of 9). */
-function sf_schedule_normalise($raw): ?array {
+/* ISO weekdays, each once, in order; anything else dropped. */
+function sf_clean_days($raw): array {
+  $days = [];
+  foreach ((array)$raw as $d) {
+    $d = (int)$d;
+    if ($d >= 1 && $d <= 7 && !in_array($d, $days, true)) $days[] = $d;
+  }
+  sort($days);
+  return $days;
+}
+
+/* Restart and auto-update: days and one time. No day picked means the part
+ * is off, as the dialog shows it. */
+function sf_clean_days_time($raw): ?array {
+  if (!is_array($raw)) return null;
+  $days = sf_clean_days($raw['days'] ?? []);
+  if (!$days) return null;
+  return ['days' => $days, 'time' => sf_clean_time($raw['time'] ?? '')];
+}
+
+/* One container's or folder's schedule in a known-good shape, or null when
+ * nothing is on. Throws for a value the user can fix (a bad time); drops
+ * what cannot be anything (a day of 9). A folder's also keeps which members
+ * it skips. */
+function sf_schedule_normalise($raw, bool $folder = false): ?array {
   if (!is_array($raw)) return null;
   $out = [];
 
-  if (is_array($raw['restart'] ?? null)) {
-    $days = [];
-    foreach ((array)($raw['restart']['days'] ?? []) as $d) {
-      $d = (int)$d;
-      if ($d >= 1 && $d <= 7 && !in_array($d, $days, true)) $days[] = $d;
-    }
-    sort($days);
-    /* No day picked means no restart, as the dialog shows it. */
-    if ($days) $out['restart'] = ['days' => $days, 'time' => sf_clean_time($raw['restart']['time'] ?? '')];
-  }
+  $restart = sf_clean_days_time($raw['restart'] ?? null);
+  if ($restart) $out['restart'] = $restart;
 
   if (is_array($raw['off'] ?? null)) {
     $stop  = sf_clean_time($raw['off']['stop'] ?? '');
@@ -71,13 +95,34 @@ function sf_schedule_normalise($raw): ?array {
     $out['off'] = ['stop' => $stop, 'start' => $start];
   }
 
-  if (sf_clean_bool($raw['update'] ?? false)) $out['update'] = true;
+  $update = $raw['update'] ?? null;
+  if (is_array($update)) {
+    $update = sf_clean_days_time($update);
+    if ($update) $out['update'] = $update;
+  } elseif (sf_clean_bool($update)) {
+    $out['update'] = ['days' => SF_SCHEDULE_EVERY_DAY, 'time' => SF_SCHEDULE_UPDATE_AT];
+  }
 
-  return $out ?: null;
+  if (!$out) return null;
+
+  if ($folder) {
+    $skip = [];
+    foreach ((array)($raw['skip'] ?? []) as $name) {
+      try {
+        $name = sf_clean_container_name((string)$name);
+        if (!in_array($name, $skip, true)) $skip[] = $name;
+      } catch (InvalidArgumentException $e) {
+        /* drop: not a container name */
+      }
+    }
+    natcasesort($skip);
+    $out['skip'] = array_values($skip);
+  }
+  return $out;
 }
 
-/* A whole map, as loaded or imported. Entries that cannot be salvaged are
- * dropped rather than guessed at. */
+/* A whole map of container schedules, as loaded or imported. Entries that
+ * cannot be salvaged are dropped rather than guessed at. */
 function sf_schedules_clean($raw): array {
   $all = [];
   foreach ((array)$raw as $name => $schedule) {
@@ -92,23 +137,46 @@ function sf_schedules_clean($raw): array {
   return $all;
 }
 
+/* The same for folders, keyed by folder id (lib/Store.php). */
+function sf_folder_schedules_clean($raw): array {
+  $all = [];
+  foreach ((array)$raw as $id => $schedule) {
+    if (!preg_match('/^[a-z0-9-]{1,48}$/', (string)$id)) continue;
+    try {
+      $clean = sf_schedule_normalise($schedule, true);
+      if ($clean !== null) $all[(string)$id] = $clean;
+    } catch (InvalidArgumentException $e) {
+      /* drop: a time is unusable */
+    }
+  }
+  ksort($all, SORT_STRING);
+  return $all;
+}
+
 /* ------------------------------------------------------------------------
  * Load / save
+ *
+ * Both as ['containers' => [name => schedule], 'folders' => [id => schedule]].
  * ---------------------------------------------------------------------- */
 
 function sf_schedules_load(): array {
-  if (!is_file(SF_SCHEDULES)) return [];
-  $raw = json_decode((string)@file_get_contents(SF_SCHEDULES), true);
-  if (!is_array($raw)) return [];
-  return sf_schedules_clean($raw['containers'] ?? []);
+  $raw = is_file(SF_SCHEDULES) ? json_decode((string)@file_get_contents(SF_SCHEDULES), true) : null;
+  if (!is_array($raw)) $raw = [];
+  return [
+    'containers' => sf_schedules_clean($raw['containers'] ?? []),
+    'folders'    => sf_folder_schedules_clean($raw['folders'] ?? []),
+  ];
 }
 
-/* Saves the map and hands the new cron lines to cron. */
+/* Saves both maps and hands the new cron lines to cron. */
 function sf_schedules_save(array $all): bool {
   sf_ensure_dirs();
-  $all = sf_schedules_clean($all);
+  $all = [
+    'containers' => sf_schedules_clean($all['containers'] ?? []),
+    'folders'    => sf_folder_schedules_clean($all['folders'] ?? []),
+  ];
   $payload = json_encode(
-    ['version' => SF_SCHEDULE_VERSION, 'containers' => (object)$all],
+    ['version' => SF_SCHEDULE_VERSION, 'containers' => (object)$all['containers'], 'folders' => (object)$all['folders']],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
   );
   if (!sf_write_atomic(SF_SCHEDULES, $payload."\n")) return false;
@@ -135,20 +203,38 @@ function sf_cron_line(string $time, string $days, string ...$args): string {
 }
 
 /* The whole cron file, or '' when nothing is scheduled. One line per
- * restart, two per off hours (stop, then start), and one for every
- * auto-update. */
+ * restart, two per off hours (stop, then start), for a container or a
+ * folder, and one for each time an auto-update falls at, on every day any
+ * of them is due: that run works out which are due that day.
+ *
+ * A container's own lines stay while a folder's schedule covers it; the
+ * job skips it then. Which folder it is in can change without a save. */
 function sf_schedules_cron_text(array $all): string {
   $lines = [];
-  $update = false;
-  foreach ($all as $name => $s) {
+  $updates = [];
+  $add = function (?array $update) use (&$updates) {
+    if ($update) $updates[$update['time']] = array_merge($updates[$update['time']] ?? [], $update['days']);
+  };
+
+  foreach ($all['containers'] ?? [] as $name => $s) {
     if (isset($s['restart'])) $lines[] = sf_cron_line($s['restart']['time'], sf_cron_days($s['restart']['days']), 'restart', $name);
     if (isset($s['off'])) {
       $lines[] = sf_cron_line($s['off']['stop'], '*', 'stop', $name);
       $lines[] = sf_cron_line($s['off']['start'], '*', 'start', $name);
     }
-    if (!empty($s['update'])) $update = true;
+    $add($s['update'] ?? null);
   }
-  if ($update) $lines[] = sf_cron_line(SF_SCHEDULE_UPDATE_AT, '*', 'update');
+  foreach ($all['folders'] ?? [] as $id => $s) {
+    if (isset($s['restart'])) $lines[] = sf_cron_line($s['restart']['time'], sf_cron_days($s['restart']['days']), 'folder-restart', $id);
+    if (isset($s['off'])) {
+      $lines[] = sf_cron_line($s['off']['stop'], '*', 'folder-stop', $id);
+      $lines[] = sf_cron_line($s['off']['start'], '*', 'folder-start', $id);
+    }
+    $add($s['update'] ?? null);
+  }
+  ksort($updates);
+  foreach ($updates as $time => $days) $lines[] = sf_cron_line($time, sf_cron_days(sf_clean_days($days)), 'update', $time);
+
   if (!$lines) return '';
   return "# Generated Simple Folders container schedules:\n".implode("\n", $lines)."\n";
 }
@@ -167,11 +253,37 @@ function sf_schedules_apply_cron(array $all): bool {
 }
 
 /* ------------------------------------------------------------------------
+ * Who runs on which schedule
+ *
+ * $folders is what a job sees when it runs, from the io's 'folders':
+ * [id => ['name' => ..., 'members' => [names, in start order],
+ *         'delay' => seconds between starts, 'reverseStop' => bool]].
+ * ---------------------------------------------------------------------- */
+
+/* The folder whose schedule covers this container, or null when its own
+ * schedule (if any) is the one that counts. */
+function sf_schedule_follows(string $name, array $folders, array $all): ?string {
+  foreach ($folders as $id => $f) {
+    if (!in_array($name, $f['members'], true)) continue;
+    $s = $all['folders'][$id] ?? null;
+    return ($s !== null && !in_array($name, $s['skip'] ?? [], true)) ? (string)$id : null;
+  }
+  return null;
+}
+
+/* The members a folder's schedule covers, in its start order. */
+function sf_schedule_covered(string $id, array $folders, array $all): array {
+  $skip = $all['folders'][$id]['skip'] ?? [];
+  return array_values(array_filter($folders[$id]['members'] ?? [], fn($n) => !in_array($n, $skip, true)));
+}
+
+/* ------------------------------------------------------------------------
  * Running a job
  *
  * Kept free of Docker and of the clock so it can be tested: the script
- * passes in how to read the containers, how to act on one, how to check for
- * and install updates, and where to log.
+ * passes in how to read the containers and folders, how to act on a
+ * container, how to check for and install updates, how to wait, which day
+ * it is, and where to log.
  * ---------------------------------------------------------------------- */
 
 /* What a job does to one container, judged from its state alone.
@@ -197,46 +309,41 @@ function sf_schedule_decide(string $job, ?array $ct): array {
 
 /* Runs one job and returns what happened, one line per container.
  *
+ *   restart|stop|start <container name>
+ *   folder-restart|folder-stop|folder-start <folder id>
+ *   update <HH:MM>
+ *
  *   $io['containers']()             -> [name => container]  (fresh each call)
+ *   $io['folders']()                -> as above "Who runs on which schedule"
  *   $io['docker'](action, id)       -> what Docker answered; the state
  *                                      afterwards decides whether it worked
  *   $io['check']()                  -> runs Unraid's check for updates
  *   $io['update'](names)            -> runs Unraid's update_container
+ *   $io['sleep'](seconds)           -> a folder's delay between starts
+ *   $io['today']()                  -> ISO weekday when the job began
  *   $io['notify'](subject, text)    -> one Unraid notification
  *   $io['log'](line)
  */
-function sf_schedule_run(string $job, ?string $name, array $schedules, array $io): array {
+function sf_schedule_run(string $job, string $arg, array $all, array $io): array {
   $done = [];
   $say = function (string $line) use (&$done, $io) { $done[] = $line; $io['log']($line); };
 
   if ($job === 'update') {
-    $names = array_keys(array_filter($schedules, fn($s) => !empty($s['update'])));
-    if (!$names) { $say('auto-update: no container is set to update itself'); return $done; }
-
-    $io['check']();
-    $cts = $io['containers']();
-    $due = array_values(array_filter($names, fn($n) => (int)($cts[$n]['update'] ?? 0) === 1));
-    if (!$due) { $say('auto-update: '.implode(', ', $names).' up to date'); return $done; }
-
-    $io['update']($due);
-    $after = $io['containers']();
-    $failed = [];
-    foreach ($due as $n) {
-      if (!isset($after[$n])) $failed[$n] = 'missing after its update';
-      elseif ((int)($after[$n]['update'] ?? 0) === 1) $failed[$n] = 'its new version did not install';
-      else $say("auto-update: $n updated");
-    }
-    foreach ($failed as $n => $why) $say("auto-update: $n failed, $why");
-    if ($failed) {
-      $at = SF_SCHEDULE_UPDATE_AT;
-      sf_schedule_failed($io,
-        count($failed) === 1 ? array_key_first($failed)." did not update at $at" : count($failed)." containers did not update at $at",
-        implode('. ', array_map(fn($n, $why) => "$n: $why", array_keys($failed), $failed)).'.');
-    }
+    sf_schedule_run_update($arg, $all, $io, $say);
+    return $done;
+  }
+  if (strpos($job, 'folder-') === 0) {
+    sf_schedule_run_folder(substr($job, 7), $arg, $all, $io, $say);
     return $done;
   }
 
-  if (!isset($schedules[$name])) { $say("$job $name: no longer scheduled, skipped"); return $done; }
+  $name = $arg;
+  $s = $all['containers'][$name] ?? [];
+  if (!isset($s[$job === 'restart' ? 'restart' : 'off'])) { $say("$job $name: no longer scheduled, skipped"); return $done; }
+
+  $folders = $io['folders']();
+  $fid = sf_schedule_follows($name, $folders, $all);
+  if ($fid !== null) { $say("$job $name: set aside, the folder ".$folders[$fid]['name']."'s schedule covers it"); return $done; }
 
   $cts = $io['containers']();
   [$action, $note] = sf_schedule_decide($job, $cts[$name] ?? null);
@@ -251,7 +358,6 @@ function sf_schedule_run(string $job, ?string $name, array $schedules, array $io
   if ($state === $want && ($action !== 'restart' || $detail === '')) { $say("$name $note"); return $done; }
 
   $say("$job $name failed: it is $state");
-  $s = $schedules[$name];
   $subject = [
     'restart' => "$name did not restart at ".($s['restart']['time'] ?? ''),
     'stop'    => "$name did not stop for its off hours at ".($s['off']['stop'] ?? ''),
@@ -261,6 +367,124 @@ function sf_schedule_run(string $job, ?string $name, array $schedules, array $io
   if ($detail !== '') $text .= " Docker answered: $detail";
   sf_schedule_failed($io, $subject, $text);
   return $done;
+}
+
+/* A folder's restart or off hours, over the members its schedule covers.
+ *
+ * As the folder's own Restart all, Stop all and Start all do (actions.js):
+ * stops go in stop order (last to first when the folder stops in reverse),
+ * starts in start order with the folder's delay between them, and a
+ * restart stops every running member before it starts them again. */
+function sf_schedule_run_folder(string $job, string $id, array $all, array $io, callable $say): void {
+  $s = $all['folders'][$id] ?? [];
+  if (!isset($s[$job === 'restart' ? 'restart' : 'off'])) { $say("folder-$job $id: no longer scheduled, skipped"); return; }
+
+  $folders = $io['folders']();
+  if (!isset($folders[$id])) { $say("folder-$job $id: no such folder, skipped"); return; }
+  $f = $folders[$id];
+  $names = sf_schedule_covered($id, $folders, $all);
+  $cts = $io['containers']();
+
+  $in = fn(array $states) => array_values(array_filter($names, fn($n) => in_array($cts[$n]['state'] ?? '', $states, true)));
+  $targets = $job === 'restart' ? $in(['running']) : ($job === 'stop' ? $in(['running', 'paused']) : $in(['stopped']));
+  if (!$targets) {
+    $say($f['name'].': '.['restart' => 'nothing running, so nothing restarted', 'stop' => 'already stopped', 'start' => 'already running'][$job]);
+    return;
+  }
+
+  $answers = [];
+  $failed = [];
+  $stopOrder = !empty($f['reverseStop']) ? array_reverse($targets) : $targets;
+
+  $stopAll = function (array $order) use ($io, &$cts, &$answers, &$failed) {
+    foreach ($order as $n) $answers[$n] = sf_schedule_answer($io['docker']('stop', $cts[$n]['id']));
+    $cts = $io['containers']();
+    foreach ($order as $n) if (($cts[$n]['state'] ?? 'missing') !== 'stopped') $failed[$n] = $cts[$n]['state'] ?? 'missing';
+  };
+  $startAll = function (array $order) use ($io, $f, &$cts, &$answers, &$failed) {
+    $first = true;
+    foreach ($order as $n) {
+      if (!$first && (int)($f['delay'] ?? 0) > 0) $io['sleep']((int)$f['delay']);
+      $first = false;
+      $answers[$n] = sf_schedule_answer($io['docker']('start', $cts[$n]['id']));
+    }
+    $cts = $io['containers']();
+    foreach ($order as $n) if (($cts[$n]['state'] ?? 'missing') !== 'running') $failed[$n] = $cts[$n]['state'] ?? 'missing';
+  };
+
+  if ($job === 'stop') {
+    $stopAll($stopOrder);
+  } elseif ($job === 'start') {
+    $startAll($targets);
+  } else {
+    $stopAll($stopOrder);
+    /* One that would not stop is not started again: it never went down. */
+    $startAll(array_values(array_filter($targets, fn($n) => !isset($failed[$n]))));
+  }
+
+  $did = ['restart' => 'restarted', 'stop' => 'stopped for its off hours', 'start' => 'started after its off hours'][$job];
+  foreach ($targets as $n) {
+    if (!isset($failed[$n])) $say($f['name'].": $n $did");
+  }
+  foreach ($failed as $n => $state) $say($f['name'].": $n failed, it is $state");
+  if (!$failed) return;
+
+  $at = $job === 'restart' ? $s['restart']['time'] : ($job === 'stop' ? $s['off']['stop'] : $s['off']['start']);
+  $one = count($failed) === 1;
+  $who = $one ? array_key_first($failed) : count($failed).' containers';
+  $subject = $who.' in '.$f['name'].' '.[
+    'restart' => "did not restart at $at",
+    'stop'    => ($one ? 'did not stop for its off hours' : 'did not stop for their off hours')." at $at",
+    'start'   => "did not start again at $at",
+  ][$job];
+  $text = [];
+  foreach ($failed as $n => $state) {
+    $line = $state === 'missing' ? "$n: Docker no longer lists it" : "$n: Docker reports it as $state";
+    if (($answers[$n] ?? '') !== '') $line .= ' and answered: '.$answers[$n];
+    $text[] = $line.'.';
+  }
+  sf_schedule_failed($io, $subject, implode(' ', $text));
+}
+
+/* Every auto-update due at this time today: members of a folder whose
+ * schedule covers them, in its start order, then containers on their own,
+ * by name. Checked first; only those with a new version are updated. */
+function sf_schedule_run_update(string $at, array $all, array $io, callable $say): void {
+  $today = (int)$io['today']();
+  $dueAt = fn(?array $s) => isset($s['update']) && $s['update']['time'] === $at && in_array($today, $s['update']['days'], true);
+
+  $folders = $io['folders']();
+  $names = [];
+  foreach ($folders as $id => $f) {
+    if ($dueAt($all['folders'][$id] ?? null)) array_push($names, ...sf_schedule_covered((string)$id, $folders, $all));
+  }
+  $own = [];
+  foreach ($all['containers'] as $name => $s) {
+    if ($dueAt($s) && sf_schedule_follows((string)$name, $folders, $all) === null) $own[] = (string)$name;
+  }
+  natcasesort($own);
+  $names = array_values(array_unique(array_merge($names, $own)));
+  if (!$names) { $say("auto-update at $at: nothing due today"); return; }
+
+  $io['check']();
+  $cts = $io['containers']();
+  $due = array_values(array_filter($names, fn($n) => (int)($cts[$n]['update'] ?? 0) === 1));
+  if (!$due) { $say('auto-update: '.implode(', ', $names).' up to date'); return; }
+
+  $io['update']($due);
+  $after = $io['containers']();
+  $failed = [];
+  foreach ($due as $n) {
+    if (!isset($after[$n])) $failed[$n] = 'missing after its update';
+    elseif ((int)($after[$n]['update'] ?? 0) === 1) $failed[$n] = 'its new version did not install';
+    else $say("auto-update: $n updated");
+  }
+  foreach ($failed as $n => $why) $say("auto-update: $n failed, $why");
+  if ($failed) {
+    sf_schedule_failed($io,
+      count($failed) === 1 ? array_key_first($failed)." did not update at $at" : count($failed)." containers did not update at $at",
+      implode('. ', array_map(fn($n, $why) => "$n: $why", array_keys($failed), $failed)).'.');
+  }
 }
 
 /* What Docker answered, when it was not plain success. Unraid's

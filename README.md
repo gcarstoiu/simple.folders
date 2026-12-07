@@ -9,8 +9,8 @@ container at a time, in the order you chose.
 
 Each container row also shows what Docker reports about it — uptime, health,
 how it last exited, its version, network and address — in columns you can hide
-and reorder. Any container can restart on the days you pick, stop for a few
-hours every day, or update itself at night.
+and reorder. Any container, or a whole folder at once, can restart on the days
+you pick, stop for a few hours every day, or update itself when you choose.
 
 Supports **Unraid 7.2 – 7.4**.
 
@@ -56,11 +56,14 @@ Supports **Unraid 7.2 – 7.4**.
 - **Schedules.** "Schedule…" in a container's menu sets three things, each
   with its own switch: restart on the days you pick, at one time; off hours,
   stopped every day at one time and started again at another; and
-  auto-update, which checks every night at 03:00 and updates the container
-  when there is a new version. The Schedule column shows them, and a folder
-  says how many of its containers have one. Cron runs them, so they work with
-  the page closed; what each run did goes to the syslog, and a run that fails
-  leaves a warning in Unraid's notifications.
+  auto-update on the days you pick, at one time, which checks for a new
+  version and installs it when there is one. A folder's menu has the same
+  "Schedule…": it runs for every container in the folder, in its start order,
+  and any of them can be switched off there to keep its own schedule instead.
+  The Schedule column shows what runs for each. Cron runs them, so they work
+  with the page closed; what each run did goes to the syslog, and a run that
+  fails leaves a warning in Unraid's notifications. On a phone, times are set
+  on a wheel.
 - **Columns you choose.** Hide any column and put the rest in any order from
   the Columns list. The layout is saved on the server, so every device shows
   the same table.
@@ -75,7 +78,7 @@ Supports **Unraid 7.2 – 7.4**.
 
 ![The Columns list, where columns are hidden and put in order](docs/screenshot-columns.png)
 
-![A container's schedule: restart on Monday and Thursday at 04:00, off hours switched off, and auto-update at night](docs/screenshot-schedule.png)
+![A container's schedule: restart on Monday and Thursday at 04:00, off hours switched off, and auto-update every day at 03:00](docs/screenshot-schedule.png)
 
 Editing or deleting a folder **never** stops, removes or recreates a
 container. Deleting one only removes the grouping; its containers keep running
@@ -120,7 +123,7 @@ classes and acts through Unraid's own endpoints:
 | update and force update | `scripts/update_container` |
 | autostart flag and start delay | `include/UpdateConfig.php` |
 | live CPU and memory | the `dockerload` nchan channel |
-| scheduled restart, stop and start | `DockerClient`'s own `restartContainer()`, `stopContainer()`, `startContainer()`, the calls behind `Events.php` |
+| scheduled restart, stop and start | `DockerClient`'s own `restartContainer()`, `stopContainer()`, `startContainer()`, the calls behind `Events.php`; for a folder, stop and start in its order, as its own Restart all does |
 | scheduled auto-update | `include/DockerUpdate.php`, then `scripts/update_container` for the containers with an update |
 | running the schedules | cron: `schedules.cron` beside the folders, loaded by `update_cron`, as Unraid's `parse_cron_cfg()` does for its own jobs |
 | a schedule that failed | `webGui/scripts/notify`, one warning per failed run, linked to the Docker page |
@@ -139,7 +142,11 @@ server's local time. A restart skips a container that is not running. Off
 hours act only at their two times: a container started by hand during them
 stays on, and one that is already stopped when they end is started, as
 "Start at" says. A server that boots during off hours starts its containers
-as autostart says; the schedule acts again at its next time.
+as autostart says; the schedule acts again at its next time. A folder's
+schedule acts on its containers as the folder's own buttons do: stops in stop
+order, starts in start order with its start delay. A container it covers runs
+on the folder's schedule only; its own is kept, and counts again once it is
+switched off there.
 
 ### Where things live
 
@@ -148,7 +155,7 @@ as autostart says; the schedule acts again at its next time.
 | `/boot/config/plugins/simple.folders/folders.json` | folder definitions (flash, survives reboots) |
 | `/boot/config/plugins/simple.folders/icons/` | downloaded folder icons |
 | `/boot/config/plugins/simple.folders/columns.json` | which columns show, and their order |
-| `/boot/config/plugins/simple.folders/schedules.json` | container schedules |
+| `/boot/config/plugins/simple.folders/schedules.json` | container and folder schedules |
 | `/boot/config/plugins/simple.folders/schedules.cron` | their cron lines, written from `schedules.json` |
 | `/usr/local/emhttp/plugins/simple.folders/` | the plugin itself (RAM; rebuilt each boot) |
 | browser `localStorage` | which folders *you* have open, and Classic view |

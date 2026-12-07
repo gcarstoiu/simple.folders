@@ -46,10 +46,10 @@
      * Container and the row menu are not listed: they never move or hide. */
     columns: { order: COLUMN_KEYS.slice(), hidden: [] },
 
-    /* Restart, off hours and auto-update by container name, and the time
-     * auto-updates run (lib/Schedules.php). */
+    /* Restart, off hours and auto-update, by container name and by folder
+     * id (lib/Schedules.php). */
     schedules: {},
-    updateAt: '03:00',
+    folderSchedules: {},
 
     filter: '',
     classic: U.pref.get('classic', false),
@@ -85,7 +85,7 @@
       state.stats      = payload.stats || state.stats;
       if (payload.columns && !columnsSave.pending) state.columns = cleanColumns(payload.columns);
       state.schedules  = payload.schedules || {};
-      state.updateAt   = payload.updateAt || state.updateAt;
+      state.folderSchedules = payload.folderSchedules || {};
       state.loaded     = true;
       state.error      = null;
 
@@ -326,30 +326,59 @@
     /* ------------------------------------------------------------------
      * Schedules
      * ---------------------------------------------------------------- */
+    /* A container's own schedule, and a folder's. */
     schedule: function (name) { return state.schedules[name] || null; },
+    folderSchedule: function (id) { return state.folderSchedules[id] || null; },
 
-    setSchedules: function (map) { state.schedules = map || {}; S.emit(); },
+    setSchedules: function (map, folderMap) {
+      state.schedules = map || {};
+      state.folderSchedules = folderMap || {};
+      S.emit();
+    },
 
-    /* What a container's schedule says, as the chips and the popover show
-     * it: "Mon, Thu 04:00", "Off 01:00–07:00", "Auto-update". */
-    scheduleView: function (name) {
-      var s = S.schedule(name) || {};
-      var restart = null;
-      if (s.restart && s.restart.days && s.restart.days.length) {
-        var days = s.restart.days;
-        var when = days.length === 7 ? 'Daily'
-          : days.join() === '1,2,3,4,5' ? 'Mon–Fri'
-          : days.map(function (d) { return DAYS[d - 1]; }).join(', ');
-        restart = when + ' ' + s.restart.time;
-      }
+    /* The folder whose schedule covers a container: its folder has one and
+     * does not skip it. Its own schedule is set aside meanwhile. */
+    followedFolder: function (name) {
+      var folder = S.folderOf(name);
+      var s = folder && S.folderSchedule(folder.id);
+      return s && (s.skip || []).indexOf(name) === -1 ? folder : null;
+    },
+
+    /* What a schedule says, as the chips and the popovers show it:
+     * "Mon, Thu 04:00", "Off 01:00–07:00", "Update daily 03:00". */
+    viewOf: function (s) {
+      s = s || {};
+      var restart = s.restart && s.restart.days.length ? S.daysShort(s.restart.days) + ' ' + s.restart.time : null;
       var off = s.off ? 'Off ' + s.off.stop + '–' + s.off.start : null;
-      var update = !!s.update;
+      var update = null;
+      if (s.update && s.update.days.length) {
+        var when = S.daysShort(s.update.days);
+        update = 'Update ' + (when === 'Daily' ? 'daily' : when) + ' ' + s.update.time;
+      }
       return {
         restart: restart, off: off, update: update,
         any: !!(restart || off || update),
-        hint: restart || off || (update ? 'Auto-update' : '')
+        hint: restart || off || update || ''
       };
     },
+
+    /* "Daily", "Mon–Fri", or the days by name. */
+    daysShort: function (days) {
+      return days.length === 7 ? 'Daily'
+        : days.join() === '1,2,3,4,5' ? 'Mon–Fri'
+        : days.map(function (d) { return DAYS[d - 1]; }).join(', ');
+    },
+
+    /* What runs for a container: its folder's schedule while that covers
+     * it (from = the folder), else its own. */
+    scheduleView: function (name) {
+      var folder = S.followedFolder(name);
+      var view = S.viewOf(folder ? S.folderSchedule(folder.id) : S.schedule(name));
+      view.from = folder;
+      return view;
+    },
+
+    folderScheduleView: function (folder) { return S.viewOf(S.folderSchedule(folder.id)); },
 
     /* How many of a folder's members have a schedule. */
     scheduledCount: function (folder) {

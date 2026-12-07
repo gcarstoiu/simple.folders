@@ -108,10 +108,15 @@
 
   API.applyAutostart = function (id)   { return post(PLUGIN + '/Autostart.php', { action: 'apply', id: id }); };
 
-  /* One container's restart, off hours and auto-update; an empty one
-   * removes it. Answers with every schedule. */
+  /* One container's restart, off hours and auto-update, or a folder's with
+   * the members it skips; an empty one removes it. Both answer with every
+   * schedule. */
   API.saveSchedule = function (name, schedule) {
     return post(PLUGIN + '/Schedules.php', { action: 'set', container: name, schedule: JSON.stringify(schedule) });
+  };
+
+  API.saveFolderSchedule = function (id, schedule) {
+    return post(PLUGIN + '/Schedules.php', { action: 'setFolder', folder: id, schedule: JSON.stringify(schedule) });
   };
 
   /* Which columns show and in what order; saved on the server for every

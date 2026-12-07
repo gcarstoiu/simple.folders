@@ -98,6 +98,8 @@ await page.waitForSelector('.sf-ctm');
 await page.evaluate(() => [...document.querySelectorAll('.sf-ctm-list .sf-menu-item')]
   .find((b) => b.querySelector('.sf-menu-label').textContent === 'Schedule…').click());
 await page.waitForSelector('.sf-dialog .sf-sch');
+/* The dialog fades in; a shot taken during that shows the table through it. */
+await page.waitForFunction(() => document.querySelector('.sf-dialog').getAnimations().every((a) => a.playState !== 'running'));
 await pause(300);
 /* Cropped to the dialog and the columns around it, from the table's header
  * down, so the dialog stays legible at the README's width. */
@@ -106,7 +108,7 @@ const clip = await page.evaluate(() => {
   const top = document.querySelector('.sf-row-head').getBoundingClientRect().top;
   return { x: Math.floor(d.left - 300), y: Math.floor(top), width: Math.ceil(d.width + 600), height: Math.ceil(d.bottom + 24 - top) };
 });
-await page.screenshot({ path: join(OUT, 'screenshot-schedule.png'), clip });
+await page.screenshot({ path: join(OUT, 'screenshot-schedule.png'), clip, captureBeyondViewport: false });
 console.log('  screenshot-schedule.png');
 
 await page.close();

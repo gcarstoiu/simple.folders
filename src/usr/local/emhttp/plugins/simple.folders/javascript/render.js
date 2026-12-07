@@ -422,10 +422,12 @@
         : U.el('span.sf-muted', { text: 'Up to date' })
     ]);
 
-    /* How many members have a schedule; each member's own is on its row. */
+    /* The folder's own schedule, or else how many members have one; each
+     * member's is on its row. */
+    var folderView = S.folderScheduleView(folder);
     var scheduled = S.scheduledCount(folder);
-    cells.schedule = scheduled
-      ? U.el('div.sf-cell', null, [U.el('span.sf-muted', { text: scheduled + ' scheduled' })])
+    cells.schedule = folderView.any ? scheduleChips(folderView, 'Folder schedule: ')
+      : scheduled ? U.el('div.sf-cell', null, [U.el('span.sf-muted', { text: scheduled + ' scheduled' })])
       : U.el('div.sf-cell.sf-mono.sf-muted', { text: '—' });
 
     /* A folder has no network or address of its own. CPU and memory are
@@ -597,14 +599,19 @@
   }
 
   /* Restart, off hours and auto-update as chips; set from the popover's
-   * Schedule… (schedule.js). */
+   * Schedule… (schedule.js). A member its folder's schedule covers shows
+   * that one. */
   function scheduleCell(ct) {
     var view = SF.store.scheduleView(ct.name);
     if (!view.any) return U.el('div.sf-cell.sf-mono.sf-muted', { text: '—' });
+    return scheduleChips(view, view.from ? view.from.name + '\'s schedule: ' : '');
+  }
+
+  function scheduleChips(view, from) {
     return U.el('div.sf-cell.sf-sched-chips', null, [
-      view.restart ? schedChip('restart', view.restart, 'Restarts') : null,
-      view.off ? schedChip('power', view.off, 'Off hours') : null,
-      view.update ? schedChip('download', 'Auto-update', 'Updates itself at night, at ' + SF.store.state.updateAt) : null
+      view.restart ? schedChip('restart', view.restart, from + 'restarts') : null,
+      view.off ? schedChip('power', view.off, from + 'off hours') : null,
+      view.update ? schedChip('download', view.update, from + 'auto-update') : null
     ]);
   }
 

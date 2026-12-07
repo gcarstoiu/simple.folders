@@ -27,6 +27,7 @@ sf_install_error_handler();
 
 require_once __DIR__.'/lib/Store.php';
 require_once __DIR__.'/lib/Containers.php';
+require_once __DIR__.'/lib/Schedules.php';
 
 sf_require_post();
 
@@ -87,9 +88,17 @@ try {
       $index = sf_find_folder($folders, (string)($_POST['id'] ?? ''));
       if ($index === null) sf_fail('That folder no longer exists');
 
+      $gone = $folders[$index]['id'];
       array_splice($folders, $index, 1);
 
       if (!sf_store_save($folders)) sf_fail('Could not write to '.SF_FOLDERS, 500);
+
+      /* Its schedule goes with it; its members' own count again. */
+      $schedules = sf_schedules_load();
+      if (isset($schedules['folders'][$gone])) {
+        unset($schedules['folders'][$gone]);
+        if (!sf_schedules_save($schedules)) sf_fail('Could not write to '.SF_SCHEDULES, 500);
+      }
       sf_ok();
       break;
 

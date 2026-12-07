@@ -1,4 +1,5 @@
-/* simple.folders - container schedules: the Schedule column and the dialog.
+/* simple.folders - schedules: the Schedule column, the dialogs, the time
+ * wheel and, on a phone, the sheet they open in.
  * Copyright (C) 2026  gcarstoiu
  *
  * This program is free software; you can redistribute it and/or modify it
@@ -24,8 +25,23 @@
 /* ---- Schedule… in the container popover: what is set, at the far end ---- */
 .sf-root .sf-ctm .sf-menu-item .sf-menu-hint { margin-left: auto; }
 
-/* ---- the dialog: the container's tile and state beside its name ---- */
+/* ---- the dialog: the container's or folder's tile and state beside its name ---- */
 .sf-root .sf-dialog-head .sf-sch-tile { flex: none; width: 36px; height: 36px; border-radius: 8px; }
+.sf-root .sf-sch-ftile {
+  flex: none; width: 36px; height: 36px;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  background: var(--sf-slate-tile); color: var(--sf-slate-glyph);
+}
+.sf-root .sf-sch-ftile .sf-folder-glyph { width: 19px; height: 19px; }
+.sf-root .sf-sch-ftile .sf-folder-img { width: 24px; height: 24px; }
+.sf-root .sf-sch-ftile[data-color="blue"]   { background: var(--sf-blue-tile);   color: var(--sf-blue-glyph); }
+.sf-root .sf-sch-ftile[data-color="teal"]   { background: var(--sf-teal-tile);   color: var(--sf-teal-glyph); }
+.sf-root .sf-sch-ftile[data-color="green"]  { background: var(--sf-green-tile);  color: var(--sf-green-glyph); }
+.sf-root .sf-sch-ftile[data-color="amber"]  { background: var(--sf-amber-tile);  color: var(--sf-amber-glyph); }
+.sf-root .sf-sch-ftile[data-color="orange"] { background: var(--sf-orange-tile); color: var(--sf-orange-glyph); }
+.sf-root .sf-sch-ftile[data-color="rose"]   { background: var(--sf-rose-tile);   color: var(--sf-rose-glyph); }
+.sf-root .sf-sch-ftile[data-color="violet"] { background: var(--sf-violet-tile); color: var(--sf-violet-glyph); }
 .sf-root .sf-dialog-heading { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .sf-root .sf-dialog-heading .sf-dialog-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sf-root .sf-sch-state {
@@ -78,12 +94,140 @@
 .sf-root[data-theme="white"] .sf-sch-time,
 .sf-root[data-theme="azure"] .sf-sch-time { color-scheme: light; }
 
+/* Auto-update: what the days and time add up to. */
+.sf-root .sf-sch-sum { margin: 0; font-size: var(--sf-fs-caption); line-height: 16px; color: var(--sf-text-muted); }
+
+/* A container its folder's schedule covers: said first. */
+.sf-root .sf-sch-note {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--sf-border-popover);
+  background: var(--sf-bg-well);
+}
+.sf-root .sf-sch-note svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--sf-accent-chip-fg); }
+.sf-root .sf-sch-note-text {
+  display: flex; flex-direction: column; gap: 2px;
+  font-size: var(--sf-fs-caption); line-height: 16px; color: var(--sf-text-muted);
+}
+.sf-root .sf-sch-note-title { font-size: var(--sf-fs-small); font-weight: 600; color: var(--sf-text); }
+.sf-root .sf-sch-note + .sf-sch-sec { border-top: 0; }
+
+/* A folder's members, each following it or not. */
+.sf-root .sf-sch-mem {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--sf-border-popover);
+}
+.sf-root .sf-sch-mem-head { display: flex; flex-direction: column; margin-bottom: 4px; }
+.sf-root .sf-sch-mem-title { font-weight: 600; }
+.sf-root .sf-sch-mem-sub,
+.sf-root .sf-sch-mem-desc { font-size: var(--sf-fs-caption); line-height: 16px; color: var(--sf-text-muted); }
+.sf-root .sf-sch-mem-row { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.sf-root .sf-sch-mem-num {
+  flex: none; width: 14px;
+  font-size: var(--sf-fs-caption); text-align: right; font-variant-numeric: tabular-nums;
+  color: var(--sf-text-dim);
+}
+.sf-root .sf-sch-mem-tile { flex: none; width: 30px; height: 30px; border-radius: 7px; }
+.sf-root .sf-sch-mem-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.sf-root .sf-sch-mem-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .sf-root .sf-sch-error { padding: 0 20px 12px; }
 .sf-root .sf-sch-error:empty { display: none; }
 
+/* ---- times on a touch screen: a row per time, a wheel under it ---- */
+.sf-root .sf-tw-group {
+  border: 1px solid var(--sf-border-control); border-radius: 10px;
+  background: var(--sf-bg-input);
+  overflow: hidden;
+}
+.sf-root .sf-tw-group > * + * { border-top: 1px solid var(--sf-border-row); }
+.sf-root .sf-tw-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 52px; padding: 0 14px;
+  background: transparent; color: var(--sf-text); text-align: left;
+}
+.sf-root .sf-tw-row:hover,
+.sf-root .sf-tw-row.is-open { background: var(--sf-bg-hover-row); }
+.sf-root .sf-tw-label { flex: 1 1 auto; font-size: 15px; color: var(--sf-text-secondary); }
+.sf-root .sf-tw-value { font-size: 20px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sf-root .sf-tw-row svg { flex: none; width: 18px; height: 18px; color: var(--sf-text-muted); }
+.sf-root .sf-tw-row.is-open .sf-tw-value,
+.sf-root .sf-tw-row.is-open svg { color: var(--sf-accent); }
+
+.sf-root .sf-tw-wheel {
+  position: relative;
+  display: grid; grid-template-columns: 1fr 20px 1fr; align-items: center;
+  padding: 0 28px;
+  background: var(--sf-bg-well);
+}
+.sf-root .sf-tw-wheel[hidden] { display: none; }
+.sf-root .sf-tw-band {
+  position: absolute; left: 12px; right: 12px; top: 72px; height: 36px;
+  border-radius: 8px;
+  background: var(--sf-accent-soft-bg);
+  pointer-events: none;
+}
+.sf-root .sf-tw-col {
+  position: relative;
+  height: 180px; overflow: hidden;
+  border-radius: 8px;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: grab;
+}
+.sf-root .sf-tw-col.is-dragging { cursor: grabbing; }
+.sf-root .sf-tw-col:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: -2px; }
+.sf-root .sf-tw-track { display: flex; flex-direction: column; }
+.sf-root .sf-tw-i {
+  height: 36px;
+  display: grid; place-items: center;
+  font-size: 17px; font-variant-numeric: tabular-nums;
+  color: var(--sf-text-dim);
+}
+.sf-root .sf-tw-i.is-near { font-size: 19px; color: var(--sf-text-muted); }
+.sf-root .sf-tw-i.is-cur { font-size: 22px; font-weight: 600; color: var(--sf-accent-soft-fg); }
+.sf-root .sf-tw-colon {
+  position: relative;
+  text-align: center;
+  font-size: 20px; font-weight: 600; color: var(--sf-accent-soft-fg);
+}
+
+/* ---- the sheet: a schedule on a phone rises from the bottom ---- */
+.sf-root .sf-sheet-grab { display: none; }
+
+@keyframes sf-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+
 @media (max-width: 560px) {
-  .sf-root .sf-sch-sec { padding: 16px; }
-  .sf-root .sf-sch-sub { padding-left: 0; }
-  .sf-root .sf-sch-day { height: 44px; }
-  .sf-root .sf-sch-time { height: 44px; font-size: 16px; }
+  .sf-root .sf-sch-sec { gap: 12px; padding: 14px 18px; }
+  .sf-root .sf-sch-sub { gap: 12px; padding-left: 0; }
+  .sf-root .sf-sch-day { height: 44px; font-size: 14px; }
+  .sf-root .sf-sch-note,
+  .sf-root .sf-sch-mem { padding-left: 18px; padding-right: 18px; }
+
+  .sf-root .sf-scrim.sf-scrim-sheet { align-items: stretch; padding: 60px 0 0; }
+  .sf-root .sf-dialog.sf-dialog-sheet {
+    max-width: none !important;
+    height: 100%; max-height: none;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, .5);
+    animation: sf-sheet-in 220ms ease-out;
+    transition: transform 180ms ease-out;
+  }
+  .sf-root .sf-dialog-sheet.is-dragging { transition: none; }
+  .sf-root .sf-dialog-sheet .sf-sheet-grab {
+    display: block; flex: none;
+    width: 36px; height: 4px; margin: 8px auto 0;
+    border-radius: 2px;
+    background: var(--sf-border-control);
+  }
+  .sf-root .sf-dialog-sheet .sf-dialog-head { gap: 12px; padding: 6px 6px 10px 18px; border-bottom: 0; touch-action: none; }
+  .sf-root .sf-dialog-sheet .sf-dialog-x { width: 44px; height: 44px; }
+  .sf-root .sf-dialog-sheet .sf-dialog-foot { padding: 12px 18px max(18px, env(safe-area-inset-bottom, 0px)); }
+  .sf-root .sf-dialog-sheet .sf-dialog-foot .sf-foot-spacer { display: none; }
+  .sf-root .sf-dialog-sheet .sf-dialog-foot .sf-btn { flex: 1 1 0; justify-content: center; height: 48px; font-size: 15px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-root .sf-dialog.sf-dialog-sheet { animation: none; transition: none; }
 }

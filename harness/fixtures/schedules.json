@@ -1,10 +1,13 @@
 {
-  "version": 1,
+  "version": 2,
   "containers": {
     "homeassistant": { "restart": { "days": [1, 2, 3, 4, 5, 6, 7], "time": "05:30" } },
     "ollama":        { "off": { "stop": "01:00", "start": "07:00" } },
-    "plex":          { "restart": { "days": [1, 4], "time": "04:00" }, "update": true },
-    "radarr":        { "update": true },
-    "sonarr":        { "update": true }
+    "plex":          { "restart": { "days": [1, 4], "time": "04:00" }, "update": { "days": [1, 2, 3, 4, 5, 6, 7], "time": "03:00" } },
+    "radarr":        { "update": { "days": [1, 2, 3, 4, 5, 6, 7], "time": "03:00" } },
+    "sonarr":        { "update": { "days": [1, 2, 3, 4, 5, 6, 7], "time": "04:00" } }
+  },
+  "folders": {
+    "f-ai": { "restart": { "days": [7], "time": "04:30" }, "skip": ["ollama"] }
   }
 }

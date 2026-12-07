@@ -7,10 +7,13 @@
  * by the Free Software Foundation.
  *
  *   php -f schedule.php restart <name>
- *   php -f schedule.php stop <name>       off hours begin
- *   php -f schedule.php start <name>      off hours end
- *   php -f schedule.php update            every container set to update itself
- *   php -f schedule.php cron              rewrite schedules.cron from schedules.json
+ *   php -f schedule.php stop <name>             off hours begin
+ *   php -f schedule.php start <name>            off hours end
+ *   php -f schedule.php folder-restart <id>     the same for a folder's members
+ *   php -f schedule.php folder-stop <id>
+ *   php -f schedule.php folder-start <id>
+ *   php -f schedule.php update <HH:MM>          every auto-update due at that time today
+ *   php -f schedule.php cron                    rewrite schedules.cron from schedules.json
  *
  * The lines in schedules.cron call this (lib/Schedules.php). The plugin's
  * install step calls "cron", so the lines come back after a reinstall.
@@ -28,6 +31,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__.'/../include/lib/Paths.php';
 require_once __DIR__.'/../include/lib/Guard.php';
 require_once __DIR__.'/../include/lib/Schedules.php';
+require_once __DIR__.'/../include/lib/Store.php';
 
 /* Unraid's Docker code warns freely and carries on; log, never stop. */
 set_error_handler(function ($severity, $message, $file, $line) {
@@ -44,34 +48,60 @@ set_exception_handler(function ($e) {
 $_SERVER['DOCUMENT_ROOT'] = $_SERVER['DOCUMENT_ROOT'] ?? '/usr/local/emhttp';
 require_once __DIR__.'/../include/lib/Containers.php';
 
-$job  = (string)($argv[1] ?? '');
-$name = isset($argv[2]) ? sf_clean_container_name((string)$argv[2]) : null;
+/* The day the job fell due, before any wait for the lock. */
+$today = (int)date('N');
 
-if ($job === 'cron') {
+$job = (string)($argv[1] ?? '');
+$arg = isset($argv[2]) ? (string)$argv[2] : null;
+/* 2026.12.07a's single nightly line, should cron still hold it. */
+if ($job === 'update' && $arg === null) $arg = SF_SCHEDULE_UPDATE_AT;
+
+if ($job === 'cron' && $arg === null) {
   exit(sf_schedules_apply_cron(sf_schedules_load()) ? 0 : 1);
 }
-if (!in_array($job, ['restart', 'stop', 'start', 'update'], true) || (($job === 'update') !== ($name === null))) {
-  fwrite(STDERR, "usage: schedule.php restart|stop|start <name> | update | cron\n");
+try {
+  if (in_array($job, ['restart', 'stop', 'start'], true) && $arg !== null) $arg = sf_clean_container_name($arg);
+  elseif (in_array($job, ['folder-restart', 'folder-stop', 'folder-start'], true) && $arg !== null && preg_match('/^[a-z0-9-]{1,48}$/', $arg)) { /* a folder id */ }
+  elseif ($job === 'update' && $arg !== null) $arg = sf_clean_time($arg);
+  else throw new InvalidArgumentException('unknown job');
+} catch (InvalidArgumentException $e) {
+  fwrite(STDERR, "usage: schedule.php restart|stop|start <name> | folder-restart|folder-stop|folder-start <folder id> | update <HH:MM> | cron\n");
   exit(2);
 }
 
 sf_ensure_dirs();
 $lock = fopen(SF_RUN_DIR.'/schedule.lock', 'c');
 if (!$lock || !flock($lock, LOCK_EX)) {
-  sf_log('schedule: could not take the lock, '.$job.' '.$name.' not run');
+  sf_log('schedule: could not take the lock, '.$job.' '.$arg.' not run');
   exit(1);
 }
 
-sf_schedule_run($job, $name, sf_schedules_load(), [
+$containers = function () {
+  if (class_exists('DockerClient')) {
+    $client = new DockerClient();
+    if (method_exists($client, 'flushCaches')) $client->flushCaches();
+  }
+  $map = [];
+  foreach (sf_containers() as $ct) $map[$ct['name']] = $ct;
+  return $map;
+};
+
+sf_schedule_run($job, $arg, sf_schedules_load(), [
   /* Fresh every time: the state after an action decides whether it worked. */
-  'containers' => function () {
-    if (class_exists('DockerClient')) {
-      $client = new DockerClient();
-      if (method_exists($client, 'flushCaches')) $client->flushCaches();
+  'containers' => $containers,
+
+  /* Each folder's members as the page shows them (Data.php): stored ones in
+   * start order, then those joined by label or rule. */
+  'folders' => function () use ($containers) {
+    $cts = array_values($containers());
+    $folders = sf_store_load();
+    $assigned = sf_resolve_membership($folders, $cts);
+    $out = [];
+    foreach ($folders as $f) {
+      $out[$f['id']] = ['name' => $f['name'], 'members' => sf_folder_members($f, $assigned, $cts),
+                        'delay' => (int)$f['delay'], 'reverseStop' => (bool)$f['reverseStop']];
     }
-    $map = [];
-    foreach (sf_containers() as $ct) $map[$ct['name']] = $ct;
-    return $map;
+    return $out;
   },
 
   /* The calls behind Unraid's own Start, Stop and Restart (Events.php).
@@ -107,6 +137,9 @@ sf_schedule_run($job, $name, sf_schedules_load(), [
         .' -d '.escapeshellarg($text).' -i warning -l '.escapeshellarg('/Docker').' > /dev/null 2>&1');
     @file_put_contents($mark, (string)time());
   },
+
+  'sleep' => function (int $seconds) { sleep($seconds); },
+  'today' => function () use ($today) { return $today; },
 
   'log' => function (string $line) { sf_log('schedule: '.$line); },
 ]);
