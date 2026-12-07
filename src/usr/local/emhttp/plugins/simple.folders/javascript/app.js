@@ -32,7 +32,7 @@
   function loadSprite() {
     if (spriteLoaded) return Promise.resolve();
     spriteLoaded = true;
-    return fetch(SF.config.base + '/images/glyphs.svg', { credentials: 'same-origin' })
+    return fetch(SF.config.sprite || SF.config.base + '/images/glyphs.svg', { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.text() : ''; })
       .then(function (svg) {
         if (!svg) return;

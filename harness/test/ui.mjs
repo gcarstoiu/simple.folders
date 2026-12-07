@@ -78,6 +78,13 @@ const TESTS = [
     await shot('01-overview');
   }),
 
+  t('the icon sprite loads under its version, so a new glyph is never served from an old copy', async () => {
+    await fresh();
+    const urls = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('glyphs.svg')));
+    ok(urls.length === 1 && /glyphs\.svg\?v=\d+$/.test(urls[0]), `sprite fetched as ${JSON.stringify(urls)}`);
+    ok(await page.$eval('#sf-g-power', (s) => s.tagName) === 'symbol', 'the sprite is in the page');
+  }),
+
   t('folded folders show every member icon, uncapped', async () => {
     await fresh('&folded=all');
     ok(await count('.sf-row-ct') === 6, 'only the loose containers should be listed');
