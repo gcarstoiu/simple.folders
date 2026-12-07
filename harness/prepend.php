@@ -41,14 +41,21 @@ $docroot = $_SERVER['DOCUMENT_ROOT'];
 $var = ['csrf_token' => HARNESS_CSRF, 'version' => getenv('HARNESS_UNRAID_VERSION') ?: '7.3.4'];
 $display = ['theme' => preg_replace('/[^a-z]/', '', $_GET['theme'] ?? 'black'), 'locale' => ''];
 
-/* Helpers that webGui/include/Wrappers.php provides to every page. Only the
- * ones the plugin actually calls are shimmed here. */
+/* Helpers that Unraid's webGui provides to every page (dynamix/include/
+ * Helpers.php). Only the ones the plugin actually calls are shimmed here,
+ * and each behaves as Unraid's does. */
 if (!function_exists('autov')) {
-  /* Cache-busting asset URL: real Unraid appends the file's mtime. */
-  function autov($file, $html = false) {
+  /* Cache-busting asset URL: the file's mtime appended. Like Unraid's, it
+   * ECHOES the URL and returns nothing unless $ret is true, so
+   * json_encode(autov(...)) breaks here as it does on a server. */
+  function autov($file, $ret = false) {
     $path = $_SERVER['DOCUMENT_ROOT'].$file;
-    $v = file_exists($path) ? filemtime($path) : time();
-    return $file.'?v='.$v;
+    /* The plugin's own files are served from src/, as router.php does. */
+    $src = dirname(__DIR__).'/src/usr/local/emhttp'.$file;
+    if (!file_exists($path) && file_exists($src)) $path = $src;
+    $newFile = $file.'?v='.(file_exists($path) ? filemtime($path) : 'autov_fileDoesntExist');
+    if ($ret) return $newFile;
+    echo $newFile;
   }
 }
 if (!function_exists('_var')) {
