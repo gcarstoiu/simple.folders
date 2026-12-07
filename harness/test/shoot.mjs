@@ -89,5 +89,25 @@ await page.waitForSelector('.sf-ctm');
 await page.click('.sf-ctm-disc');
 await save('screenshot-details', (await bottomOf('.sf-ctm')) + 8);
 
+/* plex's Schedule… dialog: a restart on two days and auto-update, over the
+ * table with its Schedule column. */
+await open('');
+await page.setViewport({ width: WIDTH, height: await bottomOf('.sf-card') });
+await page.click('.sf-ct-icon[aria-label^="Actions for plex,"]');
+await page.waitForSelector('.sf-ctm');
+await page.evaluate(() => [...document.querySelectorAll('.sf-ctm-list .sf-menu-item')]
+  .find((b) => b.querySelector('.sf-menu-label').textContent === 'Schedule…').click());
+await page.waitForSelector('.sf-dialog .sf-sch');
+await pause(300);
+/* Cropped to the dialog and the columns around it, from the table's header
+ * down, so the dialog stays legible at the README's width. */
+const clip = await page.evaluate(() => {
+  const d = document.querySelector('.sf-dialog').getBoundingClientRect();
+  const top = document.querySelector('.sf-row-head').getBoundingClientRect().top;
+  return { x: Math.floor(d.left - 300), y: Math.floor(top), width: Math.ceil(d.width + 600), height: Math.ceil(d.bottom + 24 - top) };
+});
+await page.screenshot({ path: join(OUT, 'screenshot-schedule.png'), clip });
+console.log('  screenshot-schedule.png');
+
 await page.close();
 await browser.disconnect();
