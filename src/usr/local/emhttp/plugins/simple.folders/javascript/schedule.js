@@ -351,7 +351,7 @@
    * mouse wheel or the arrow keys, and a tap on a number picks it. Minutes
    * go in fives; a time set elsewhere to another minute keeps it.
    * ------------------------------------------------------------------- */
-  var ROW = 36;
+  var ROW = 32;
 
   function timePicker(wheel) {
     var open = null;

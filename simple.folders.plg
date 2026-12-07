@@ -7,8 +7,8 @@
 <!ENTITY plugdir   "/usr/local/emhttp/plugins/&name;">
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version   "2026.12.07b">
-<!ENTITY md5       "5ef77c8e4a40dd9ff570afa86e3250a3">
+<!ENTITY version   "2026.12.07c">
+<!ENTITY md5       "b943c0027a95c97a6b1075de3c6dca75">
 ]>
 
 <PLUGIN name="&name;"
@@ -21,6 +21,12 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.07c
+- Fix: Off hours and Schedule in the container menu showed no icon in a
+  browser that had kept the icons of an earlier version.
+- The time wheel on phones uses the same text size as the rest of the
+  schedule.
+
 ###2026.12.07b
 - Folder schedules, from Schedule in a folder's menu: restart, off hours and
   auto-update for its containers, in the folder's start order. Any container

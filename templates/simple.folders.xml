@@ -54,6 +54,9 @@
   </Overview>
 
   <Changes>
+### 2026.12.07c
+- Fix: missing schedule icons. The time wheel on phones uses the dialog's text size.
+
 ### 2026.12.07b
 - Folder schedules, auto-update on chosen days and time, and a time wheel on phones.
 
