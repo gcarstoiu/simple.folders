@@ -54,6 +54,9 @@
   </Overview>
 
   <Changes>
+### 2026.12.07d
+- Fix: in 2026.12.07c the Docker page fell back to Unraid's own view.
+
 ### 2026.12.07c
 - Fix: missing schedule icons. The time wheel on phones uses the dialog's text size.
 
