@@ -28,7 +28,7 @@
   <Category>Tools:Utilities Productivity:</Category>
   <MinVer>7.2.0</MinVer>
 
-  <ExtraSearchTerms>docker folders folder group grouping organise organize container tidy collapse fold start order autostart bulk</ExtraSearchTerms>
+  <ExtraSearchTerms>docker folders folder group grouping organise organize container tidy collapse fold start order autostart bulk schedule restart off hours auto-update cron</ExtraSearchTerms>
 
   <Overview>
     Adds folders to the Unraid Docker page.
@@ -47,10 +47,15 @@
 
     Each container row also shows what Docker reports: how long it has been up, its health check and how it last exited, with restarting, unhealthy and error exits in amber; the image version, its Compose stack, its network and address, and its start delay. A Columns list hides and reorders the table's columns, and the layout is the same on every device.
 
-    Folder definitions are stored on the flash drive and survive reboots. No core Unraid file is modified.
+    Any container can also run on a schedule, set from its menu: restart on the days you pick, stop for some hours every day and start again, or update itself at night. Cron runs the schedules, so they work with the page closed, and a run that fails leaves a warning in Unraid's notifications.
+
+    Folder definitions and schedules are stored on the flash drive and survive reboots. No core Unraid file is modified.
   </Overview>
 
   <Changes>
+### 2026.12.07a
+- Container schedules: restart on chosen days, daily off hours and auto-update at night.
+
 ### 2026.12.07
 - Container menu: Project page and Support links, as on Unraid's own Docker page.
 

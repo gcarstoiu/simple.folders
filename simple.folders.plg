@@ -7,8 +7,8 @@
 <!ENTITY plugdir   "/usr/local/emhttp/plugins/&name;">
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version   "2026.12.07">
-<!ENTITY md5       "ebb166eef1879392070292436d77b05a">
+<!ENTITY version   "2026.12.07a">
+<!ENTITY md5       "605809009054f434dce6aa7a31c5bc40">
 ]>
 
 <PLUGIN name="&name;"
@@ -21,6 +21,12 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.07a
+- Container schedules, from Schedule in a container's menu: restart on the
+  days you pick, off hours (stopped every day at one time, started again at
+  another) and auto-update at night. A new Schedule column shows them, and a
+  scheduled run that fails leaves a warning in Unraid's notifications.
+
 ###2026.12.07
 - Container menu: Project page and Support links, as on Unraid's own Docker
   page, each when the container's template has it. Without a template link,
