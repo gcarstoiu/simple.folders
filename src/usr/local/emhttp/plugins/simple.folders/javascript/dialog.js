@@ -21,7 +21,10 @@
   /* ---------------------------------------------------------------------
    * The shell
    *
-   *   open({ title, body, footer, width, onClose })  ->  { close, node }
+   *   open({ title, body, footer, width, onClose, lead, sub })  ->  { close, node }
+   *
+   * lead sits before the title (the schedule's container tile) and sub
+   * under it (that container's state).
    * ------------------------------------------------------------------- */
   D.open = function (opts) {
     var previous = document.activeElement;
@@ -35,7 +38,8 @@
       style: { 'max-width': (opts.width || 'var(--sf-confirm-max)') }
     }, [
       U.el('div.sf-dialog-head', null, [
-        title,
+        opts.lead || null,
+        opts.lead || opts.sub ? U.el('div.sf-dialog-heading', null, [title, opts.sub || null]) : title,
         U.el('button.sf-dialog-x', {
           type: 'button', 'aria-label': 'Close',
           onClick: function () { entry.close(); }

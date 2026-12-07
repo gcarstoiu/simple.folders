@@ -19,7 +19,7 @@ const CDP  = process.env.CDP_URL || 'http://localhost:9222';
 
 /* Wide enough for every column without the table scrolling sideways
  * (--sf-table-min plus the page's padding). */
-const WIDTH = 1520;
+const WIDTH = 1770;
 
 const browser = await puppeteer.connect({ browserURL: CDP, defaultViewport: { width: WIDTH, height: 900 } });
 const page = await browser.newPage();

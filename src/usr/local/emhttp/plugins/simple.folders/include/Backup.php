@@ -9,10 +9,11 @@
  *   GET  ?action=export            download folders.json
  *   POST action=import payload=<json>
  *
- * An import replaces every folder definition and NEVER touches a container:
- * nothing is started, stopped, removed or recreated. Containers are
- * referenced by name, so a backup restores onto a rebuilt server as long as
- * the container names match.
+ * The file holds the folder definitions and the container schedules. An
+ * import replaces every folder definition, and the schedules when the file
+ * has them, and NEVER touches a container: nothing is started, stopped,
+ * removed or recreated. Containers are referenced by name, so a backup
+ * restores onto a rebuilt server as long as the container names match.
  */
 
 require_once __DIR__.'/lib/Paths.php';
@@ -23,6 +24,7 @@ require_once __DIR__.'/lib/Guard.php';
 sf_install_error_handler();
 
 require_once __DIR__.'/lib/Store.php';
+require_once __DIR__.'/lib/Schedules.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
   if (($_GET['action'] ?? '') !== 'export') sf_fail('Unknown action');
@@ -31,6 +33,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     'version'    => SF_SCHEMA_VERSION,
     'exported'   => gmdate('c'),
     'folders'    => sf_store_load(),
+    'schedules'  => (object)sf_schedules_load(),
   ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
   header('Content-Type: application/json');
@@ -86,4 +89,13 @@ foreach ($folders as $i => $folder) {
 
 if (!sf_store_save($folders)) sf_fail('Could not write to '.SF_FOLDERS, 500);
 
-sf_ok(['folders' => count($folders), 'skipped' => $skipped]);
+/* Schedules only when the file has them: a backup made before schedules
+ * existed leaves the current ones alone. */
+$schedules = null;
+if (isset($raw['schedules']) && is_array($raw['schedules'])) {
+  $schedules = sf_schedules_clean($raw['schedules']);
+  if (!sf_schedules_save($schedules)) sf_fail('Could not write to '.SF_SCHEDULES, 500);
+}
+
+sf_ok(['folders' => count($folders), 'skipped' => $skipped,
+       'schedules' => $schedules === null ? null : count($schedules)]);

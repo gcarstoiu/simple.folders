@@ -9,7 +9,8 @@ container at a time, in the order you chose.
 
 Each container row also shows what Docker reports about it — uptime, health,
 how it last exited, its version, network and address — in columns you can hide
-and reorder.
+and reorder. Any container can restart on the days you pick, stop for a few
+hours every day, or update itself at night.
 
 Supports **Unraid 7.2 – 7.4**.
 
@@ -52,6 +53,13 @@ Supports **Unraid 7.2 – 7.4**.
   image's version, the Compose stack it belongs to, its network and address,
   and its start delay. Volume mappings, MAC and creation date are in its menu,
   with its Project page and Support links.
+- **Schedules.** "Schedule…" in a container's menu sets three things, each
+  with its own switch: restart on the days you pick, at one time; off hours,
+  stopped every day at one time and started again at another; and
+  auto-update, which checks every night at 03:00 and updates the container
+  when there is a new version. The Schedule column shows them, and a folder
+  says how many of its containers have one. Cron runs them, so they work with
+  the page closed; what each run did goes to the syslog.
 - **Columns you choose.** Hide any column and put the rest in any order from
   the Columns list. The layout is saved on the server, so every device shows
   the same table.
@@ -86,9 +94,10 @@ Then open the **Docker** tab.
 
 ### Uninstalling
 
-Removing the plugin restores the stock Docker page and touches no container.
-Folder definitions stay in `/boot/config/plugins/simple.folders/` so a
-reinstall picks them up; delete that directory to erase them.
+Removing the plugin restores the stock Docker page, stops the schedules and
+touches no container. Folder definitions and schedules stay in
+`/boot/config/plugins/simple.folders/` so a reinstall picks them up; delete
+that directory to erase them.
 
 ---
 
@@ -108,6 +117,9 @@ classes and acts through Unraid's own endpoints:
 | update and force update | `scripts/update_container` |
 | autostart flag and start delay | `include/UpdateConfig.php` |
 | live CPU and memory | the `dockerload` nchan channel |
+| scheduled restart, stop and start | `DockerClient`'s own `restartContainer()`, `stopContainer()`, `startContainer()`, the calls behind `Events.php` |
+| scheduled auto-update | `include/DockerUpdate.php`, then `scripts/update_container` for the containers with an update |
+| running the schedules | cron: `schedules.cron` beside the folders, loaded by `update_cron`, as Unraid's `parse_cron_cfg()` does for its own jobs |
 
 It deliberately does **not** parse the HTML that `include/DockerContainers.php`
 renders. That markup changed substantially between 7.2.1 and 7.4, and scraping
@@ -118,6 +130,13 @@ Update and force update are the same operation — `update_container` always
 pulls and recreates, restoring each container's previous running state. The
 two menu items differ only in which containers they target.
 
+Schedules run one job at a time (`scripts/schedule.php`, under a lock), in the
+server's local time. A restart skips a container that is not running. Off
+hours act only at their two times: a container started by hand during them
+stays on, and one that is already stopped when they end is started, as
+"Start at" says. A server that boots during off hours starts its containers
+as autostart says; the schedule acts again at its next time.
+
 ### Where things live
 
 | Path | What |
@@ -125,6 +144,8 @@ two menu items differ only in which containers they target.
 | `/boot/config/plugins/simple.folders/folders.json` | folder definitions (flash, survives reboots) |
 | `/boot/config/plugins/simple.folders/icons/` | downloaded folder icons |
 | `/boot/config/plugins/simple.folders/columns.json` | which columns show, and their order |
+| `/boot/config/plugins/simple.folders/schedules.json` | container schedules |
+| `/boot/config/plugins/simple.folders/schedules.cron` | their cron lines, written from `schedules.json` |
 | `/usr/local/emhttp/plugins/simple.folders/` | the plugin itself (RAM; rebuilt each boot) |
 | browser `localStorage` | which folders *you* have open, and Classic view |
 
@@ -171,9 +192,11 @@ page view), `/_reset` (wipe state).
 python3 tools/contrast.py      # WCAG check on both token sets
 ```
 
-`run.sh` walks `design/DESIGN_SPEC.md` §15's acceptance checklist with real
-clicks and keystrokes, driving a headless Chrome over CDP, and writes a
-screenshot per state to `harness/test/shots/`.
+`run.sh` first runs `harness/test/schedules.php` (the schedules' storage,
+cron lines and jobs, then `scripts/schedule.php` itself against the harness'
+containers), then walks `design/DESIGN_SPEC.md` §15's acceptance checklist
+with real clicks and keystrokes, driving a headless Chrome over CDP, and
+writes a screenshot per state to `harness/test/shots/`.
 `node harness/test/shoot.mjs`, against the same harness and Chrome, rewrites
 the screenshots in `docs/`.
 

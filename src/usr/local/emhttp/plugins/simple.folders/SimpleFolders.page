@@ -78,7 +78,7 @@ $dfIcons   = is_dir(SF_ICON_DIR) ? count(glob(SF_ICON_DIR.'/*') ?: []) : 0;
       <a class="sf-link" href="/plugins/simple.folders/include/Backup.php?action=export" download>
         _(Download)_ folders.json
       </a>
-      <span class="sf-ed-hint">_(A copy of every folder definition. Containers are referenced by name)_.</span>
+      <span class="sf-ed-hint">_(A copy of every folder definition and container schedule. Containers are referenced by name)_.</span>
     </td>
   </tr>
   <tr>
@@ -87,7 +87,7 @@ $dfIcons   = is_dir(SF_ICON_DIR) ? count(glob(SF_ICON_DIR.'/*') ?: []) : 0;
       <input type="file" id="sf-import" accept="application/json,.json">
       <input type="button" id="sf-import-go" value="_(Import)_">
       <span class="sf-ed-hint">
-        _(Replaces every folder definition. Containers are never started, stopped or removed by an import)_.
+        _(Replaces every folder definition, and the schedules when the file has them. Containers are never started, stopped or removed by an import)_.
       </span>
       <div id="sf-import-result" class="sf-ed-error" role="alert"></div>
     </td>

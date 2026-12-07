@@ -108,6 +108,12 @@
 
   API.applyAutostart = function (id)   { return post(PLUGIN + '/Autostart.php', { action: 'apply', id: id }); };
 
+  /* One container's restart, off hours and auto-update; an empty one
+   * removes it. Answers with every schedule. */
+  API.saveSchedule = function (name, schedule) {
+    return post(PLUGIN + '/Schedules.php', { action: 'set', container: name, schedule: JSON.stringify(schedule) });
+  };
+
   /* Which columns show and in what order; saved on the server for every
    * device. Data.php reads it back. */
   API.saveColumns = function (order, hidden) {

@@ -1,8 +1,8 @@
 #!/bin/bash
 #
-# Run the UI tests against the harness.
+# Run the schedule tests (PHP), then the UI tests against the harness.
 #
-#   ./harness/test/run.sh [name-filter]
+#   ./harness/test/run.sh [name-filter]      the filter applies to the UI tests
 #
 # Starts a headless Chrome with CDP exposed (in Docker, so nothing is
 # installed on the host), waits for the harness, then drives it with
@@ -13,12 +13,22 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 PORT="${HARNESS_PORT:-8089}"
 CDP_PORT="${CDP_PORT:-9222}"
 NAME=simple-folders-chrome
 
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
+
+# The server side of container schedules first: plain PHP, no browser.
+if command -v php >/dev/null 2>&1; then
+  php "$REPO/harness/test/schedules.php"
+else
+  docker run --rm -v "$REPO:/app" -w /app -u "$(id -u):$(id -g)" \
+    "${PHP_IMAGE:-php:8.3-cli-alpine}" php harness/test/schedules.php
+fi
+echo
 
 curl -sf -o /dev/null "http://localhost:$PORT/" || {
   echo "error: harness is not answering on $PORT - start ./harness/serve.sh first" >&2

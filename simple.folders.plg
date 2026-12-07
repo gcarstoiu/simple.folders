@@ -224,6 +224,10 @@ fi
 [ -f &cfgdir;/folders.json ] || echo '{"version":1,"folders":[]}' &gt; &cfgdir;/folders.json
 chmod 0644 &cfgdir;/folders.json
 
+# Container schedules run from cron; write their lines again from
+# schedules.json (on a boot, an upgrade or a reinstall).
+[ -f &cfgdir;/schedules.json ] &amp;&amp; /usr/bin/php -f &plugdir;/scripts/schedule.php cron
+
 # keep only the package matching this version
 for f in &cfgdir;/&name;-*.txz; do
   [ "$f" = "&cfgdir;/&name;-&version;.txz" ] || rm -f "$f"
@@ -247,15 +251,18 @@ echo ""
 </FILE>
 
 <!--
-  Uninstall. Folder definitions on the flash drive are kept on purpose so a
-  reinstall restores them; remove &cfgdir; by hand to erase them.
+  Uninstall. Folder definitions and schedules on the flash drive are kept on
+  purpose so a reinstall restores them; remove &cfgdir; by hand to erase them.
 -->
 <FILE Run="/bin/bash" Method="remove">
 <INLINE>
+# The schedules stop with the plugin: Unraid reloads cron after a removal,
+# and without this file their lines are gone. schedules.json is kept.
+rm -f &cfgdir;/schedules.cron
 removepkg &name;-&version;
 rm -rf &plugdir;
 echo ""
-echo " &name; removed. Folder definitions kept in &cfgdir;"
+echo " &name; removed. Folder definitions and schedules kept in &cfgdir;"
 echo " Delete that directory to erase them."
 echo ""
 </INLINE>

@@ -48,6 +48,7 @@ $dfTheme = $display['theme'] ?? 'black';
 <link rel="stylesheet" href="<?=autov("$dfBase/styles/table.css")?>">
 <link rel="stylesheet" href="<?=autov("$dfBase/styles/menus.css")?>">
 <link rel="stylesheet" href="<?=autov("$dfBase/styles/editor.css")?>">
+<link rel="stylesheet" href="<?=autov("$dfBase/styles/schedule.css")?>">
 
 <!-- Mount point. The app renders here; the native table above is hidden
      (not removed) so "Classic view" can bring it straight back. -->
@@ -134,7 +135,7 @@ window.SimpleFolders.config = {
 <?PHP
 /* defer preserves this order and runs them after the document parses, so the
    native table and csrf_token are already in place when app.js starts. */
-foreach (['util','api','store','dnd','render','menus','dialog','jobs','actions','editor','app'] as $dfJs):
+foreach (['util','api','store','dnd','render','menus','dialog','jobs','actions','editor','schedule','app'] as $dfJs):
 ?>
 <script defer src="<?=autov("$dfBase/javascript/$dfJs.js")?>"></script>
 <?PHP endforeach; ?>
