@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Community Applications plugin template for Simple Containers, whose code is
+  in gcarstoiu/simple.containers. It is kept here because CA prefers one
+  template repository per account. A plugin entry is identified by
+  <PluginURL>; it must NOT carry <Repository>, which marks a Docker app.
+-->
+<Plugin>
+  <Name>Simple Containers</Name>
+  <PluginURL>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/simple.containers.plg</PluginURL>
+  <TemplateURL>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/templates/simple.containers.xml</TemplateURL>
+  <PluginAuthor>gcarstoiu</PluginAuthor>
+
+  <Support>https://github.com/gcarstoiu/simple.containers/issues</Support>
+  <Project>https://github.com/gcarstoiu/simple.containers</Project>
+  <ReadMe>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/README.md</ReadMe>
+  <License>GPL-2.0</License>
+
+  <Icon>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/src/usr/local/emhttp/plugins/simple.containers/images/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/docs/screenshot-container.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/docs/screenshot-ports.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/docs/screenshot-folder.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/docs/screenshot-capabilities.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/docs/screenshot-cpu.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.containers/main/docs/screenshot-phone.png</Screenshot>
+
+  <Category>Tools:Utilities</Category>
+  <MinVer>7.2.0</MinVer>
+
+  <ExtraSearchTerms>docker container template edit add update page capabilities cap-add cpu pinning ports paths variables devices</ExtraSearchTerms>
+
+  <Overview>
+    A friendlier Add Container and Update Container page.
+
+    The page is redrawn in Simple Folders' style. Its settings are in sections, one at a time, picked from an index that stays in view: at the side on a desktop, along the top on a phone. Each path, port, variable, device and label has a row of its own and a dialog to add or edit it. Paths are chosen in a folder browser and devices from a list of the server's own. The template's overview and requirements have sections of their own, and long descriptions fold away.
+
+    Capabilities are picked from a list that says what each one allows, instead of typed as --cap-add. CPU pinning shows each core with its two threads. Network types say what they mean, and a port already taken by another container is flagged as you type it. A section with a field to fix is marked in the index, and Apply opens it.
+
+    A Basic and an Advanced view, as on Unraid's page, with Advanced first. Light and dark themes, and a layout for phones.
+
+    Unraid's own form still saves the template and creates the container, so what is saved is what Unraid would save. Nothing is stored, no core file is changed, Unraid's page is one click away, and removing the plugin brings it back.
+  </Overview>
+
+  <Changes>
+### 2026.12.08a
+- One section at a time, from an index that stays in view; Overview and Requirements as sections.
+- A red dot on a section with a field to fix. Tapping a list's button again closes it.
+
+### 2026.12.08
+- Fix: the section links raised Unraid's "External Link" warning.
+
+### 2026.12.07
+- First version.
+  </Changes>
+</Plugin>
