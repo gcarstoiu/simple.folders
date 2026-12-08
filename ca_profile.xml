@@ -9,6 +9,8 @@
 -->
 <CommunityApplications>
   <Profile>
+Two plugins for the Unraid Docker page: **Simple Folders** and **Simple Containers**.
+
 **Simple Folders** adds folders to the Unraid Docker page.
 
 Group related containers into a folder and fold it away behind a single row
@@ -40,9 +42,17 @@ schedule runs in its start order, and any container in it can keep its own
 instead. Cron runs the schedules, so they work with the page closed, and a
 run that fails leaves a warning in Unraid's notifications.
 
-Requires Unraid 7.2 or newer. Support through the repository's Issues page.
-
 Folder icons can be searched and downloaded from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) and [selfh.st/icons](https://selfh.st/icons/) (CC BY 4.0); no artwork is bundled with the plugin.
+
+**Simple Containers** redraws the Add Container and Update Container page in
+the same style. The settings are in sections, one at a time, picked from an
+index that stays in view, with a dialog for each path, port, variable, device
+and label, a folder browser, a capabilities list that says what each one
+allows, and CPU pinning by core. Unraid's own form still saves the template
+and creates the container.
+
+Both require Unraid 7.2 or newer. Support through each plugin's Issues page
+on GitHub.
   </Profile>
   <Icon>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/src/usr/local/emhttp/plugins/simple.folders/images/icon.png</Icon>
   <WebPage>https://github.com/gcarstoiu/simple.folders</WebPage>
