@@ -20,7 +20,7 @@
   <Category>MediaApp:Music</Category>
   <WebUI>http://[IP]:[PORT:8484]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/templates/gexis-curator.xml</TemplateURL>
-  <Icon>ICON-TO-BE-PICKED</Icon>
+  <Icon>https://raw.githubusercontent.com/gcarstoiu/gexis-curator/main/ui/public/icon.png</Icon>
 
   <Overview>
     Identifies, tags and organises a music library, so that every player shows complete, consistent information: Gexis Player, Lyrion, Jellyfin, Plex and others.
