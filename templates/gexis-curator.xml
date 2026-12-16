@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Community Applications template for gexis-curator, whose code is in
+  gcarstoiu/gexis-curator. It is kept here because CA prefers one template
+  repository per account. A Docker app is identified by <Repository>.
+  The fields follow the format Unraid's Docker tab saves, as in
+  linuxserver.io's templates.
+-->
+<Container version="2">
+  <Name>gexis-curator</Name>
+  <Repository>ghcr.io/gcarstoiu/gexis-curator:latest</Repository>
+  <Registry>https://github.com/gcarstoiu/gexis-curator/pkgs/container/gexis-curator</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Shell>bash</Shell>
+  <Support>https://github.com/gcarstoiu/gexis-curator/issues</Support>
+  <Project>https://github.com/gcarstoiu/gexis-curator</Project>
+  <ReadMe>https://github.com/gcarstoiu/gexis-curator/blob/main/docs/guide/README.md</ReadMe>
+  <License>GPL-3.0</License>
+  <Category>MediaApp:Music</Category>
+  <WebUI>http://[IP]:[PORT:8484]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/templates/gexis-curator.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/gcarstoiu/gexis-curator/main/ui/public/icon.png</Icon>
+
+  <Overview>
+    Identifies, tags and organises a music library, so that every player shows complete, consistent information: Gexis Player, Lyrion, Jellyfin, Plex and others.
+
+    Albums are matched on MusicBrainz by their tags, track counts and lengths, and by sound with AcoustID. Every change to tags, covers, folder and file names is shown in a preview before it is written, and every applied album can be put back. Clean a library in place, or build a clean copy and leave the originals untouched. Tags are written the way each player reads them, several artists included.
+
+    A local MusicBrainz mirror can be used instead of the public server. Plugins come from a signed catalogue, such as Discogs and notifications through Apprise.
+
+    Set PUID and PGID to the user and group that own the music share. Every path mapped into the container, apart from /config, is offered as a library's folder; add another path for a clean copy's folder.
+  </Overview>
+
+  <Changes>
+### 0.1.0
+- First release.
+  </Changes>
+
+  <Config Name="Web interface" Target="8484" Default="8484" Mode="tcp" Description="The curator's web interface." Type="Port" Display="always" Required="true" Mask="false">8484</Config>
+  <Config Name="Music" Target="/music" Default="" Mode="rw" Description="A music share, such as /mnt/user/Music. Offered as a library's folder at first start. Write access is needed to clean it in place; read-only is enough when it is copied elsewhere." Type="Path" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Curator data" Target="/config" Default="/mnt/user/appdata/gexis-curator" Mode="rw" Description="The curator's database, password, undo records and plugins. Back this folder up." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/gexis-curator</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Description="The user that owns the music share. The curator never runs as root." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Description="The group that owns the music share." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+</Container>
