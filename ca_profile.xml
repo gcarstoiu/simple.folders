@@ -9,7 +9,7 @@
 -->
 <CommunityApplications>
   <Profile>
-Two plugins for the Unraid Docker page: **Simple Folders** and **Simple Containers**.
+Two plugins for the Unraid Docker page, **Simple Folders** and **Simple Containers**, and one app, **gexis-curator**.
 
 **Simple Folders** adds folders to the Unraid Docker page.
 
@@ -51,8 +51,13 @@ and label, a folder browser, a capabilities list that says what each one
 allows, and CPU pinning by core. Unraid's own form still saves the template
 and creates the container.
 
-Both require Unraid 7.2 or newer. Support through each plugin's Issues page
-on GitHub.
+Both require Unraid 7.2 or newer.
+
+**gexis-curator** identifies, tags and organises a music library, so that
+every player shows complete, consistent information. Every change is shown
+in a preview before it is written, and every applied album can be put back.
+
+Support through each project's Issues page on GitHub.
   </Profile>
   <Icon>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/src/usr/local/emhttp/plugins/simple.folders/images/icon.png</Icon>
   <WebPage>https://github.com/gcarstoiu/simple.folders</WebPage>
