@@ -93,7 +93,7 @@
     if (!open || open.node.contains(e.target)) return;
     /* The Columns button toggles its list itself; closing here first would
      * only have the click open it again. */
-    if (open.kind === 'columns' && e.target.closest && e.target.closest('.sf-btn-cols')) return;
+    if ((open.kind === 'columns' || open.kind === 'compose-columns') && e.target.closest && e.target.closest('.sf-btn-cols')) return;
     M.close();
   }
 
@@ -124,8 +124,8 @@
 
     /* The table is redrawn while the Columns list is open, which replaces
      * the button that opened it; go back to the one on the page now. */
-    if (kind === 'columns') {
-      trigger = document.querySelector('#sf-root .sf-btn-cols') || trigger;
+    if (kind === 'columns' || kind === 'compose-columns') {
+      trigger = document.querySelector((kind === 'columns' ? '#sf-root' : '#sfc-root') + ' .sf-btn-cols') || trigger;
       if (trigger) trigger.setAttribute('aria-expanded', 'false');
     }
 
@@ -585,18 +585,29 @@
    * left to right in the table. A row moves by its grip or its arrows; the
    * arrows are the keyboard's way, since dragging has none.
    * ------------------------------------------------------------------- */
-  M.columns = function (trigger) {
-    if (M.isOpen('columns')) { M.close(); return null; }
+  /* The Docker tab's by default; the Compose tab passes its own store,
+   * labels and first column (compose-menus.js). */
+  var DOCKER_COLUMNS = {
+    kind: 'columns', first: 'Container',
+    store: function () { return SF.store; },
+    label: function (key) { return SF.render.columnLabel(key); }
+  };
+  var cols = DOCKER_COLUMNS;
+
+  M.columns = function (trigger, opts) {
+    opts = opts || DOCKER_COLUMNS;
+    if (M.isOpen(opts.kind)) { M.close(); return null; }
+    cols = opts;
 
     var pop = U.el('div.sf-menu.sf-cols', { role: 'dialog', 'aria-label': 'Columns' });
     fillColumns(pop);
-    mount(trigger, 'left', pop, onColumnsKey, 'columns');
+    mount(trigger, 'left', pop, onColumnsKey, opts.kind);
     trigger.setAttribute('aria-expanded', 'true');
 
     pop.addEventListener('change', function (e) {
       var key = e.target.getAttribute('data-col');
       if (!key) return;
-      var S = SF.store;
+      var S = cols.store();
       var hidden = S.state.columns.hidden.filter(function (k) { return k !== key; });
       if (!e.target.checked) hidden.push(key);
       S.setColumns(S.state.columns.order, hidden);
@@ -610,24 +621,24 @@
   };
 
   function fillColumns(pop) {
-    var S = SF.store;
-    var cols = S.columns();
+    var S = cols.store();
+    var list = S.columns();
 
     U.clear(pop);
     pop.appendChild(U.el('div.sf-menu-head', { text: 'Columns' }));
     pop.appendChild(U.el('div.sf-cols-hint', { text: 'Top to bottom is left to right' }));
     pop.appendChild(U.el('div.sf-col-row.is-fixed', null, [
       U.el('span.sf-col-opt', null, [
-        U.el('input', { type: 'checkbox', checked: true, disabled: true, 'aria-label': 'Container, always shown first' }),
-        U.el('span.sf-menu-label', { text: 'Container' })
+        U.el('input', { type: 'checkbox', checked: true, disabled: true, 'aria-label': cols.first + ', always shown first' }),
+        U.el('span.sf-menu-label', { text: cols.first })
       ]),
       U.el('span.sf-menu-hint', { text: 'always first' })
     ]));
 
-    var list = U.el('div.sf-col-list', { role: 'group', 'aria-label': 'Columns in table order', 'data-sf-group': '' });
-    cols.forEach(function (c, i) {
-      var label = SF.render.columnLabel(c.key);
-      list.appendChild(U.el('div.sf-col-row', { 'data-key': c.key }, [
+    var rows = U.el('div.sf-col-list', { role: 'group', 'aria-label': 'Columns in table order', 'data-sf-group': '' });
+    list.forEach(function (c, i) {
+      var label = cols.label(c.key);
+      rows.appendChild(U.el('div.sf-col-row', { 'data-key': c.key }, [
         U.el('button.sf-grip.sf-col-grip', {
           type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Drag to move ' + label
         }, [U.el('span.sf-grip-dots', { 'aria-hidden': 'true' })]),
@@ -642,12 +653,12 @@
         }, [U.glyph('up', 'sf-ctm-ico')]),
         U.el('button.sf-fm-move', {
           type: 'button', 'data-move': 'down', 'aria-label': 'Move ' + label + ' down', title: 'Move down',
-          disabled: i === cols.length - 1,
+          disabled: i === list.length - 1,
           onClick: function () { moveColumn(pop, c.key, 1); }
         }, [U.glyph('down', 'sf-ctm-ico')])
       ]));
     });
-    pop.appendChild(list);
+    pop.appendChild(rows);
 
     pop.appendChild(U.el('div.sf-menu-divider', { role: 'separator' }));
     pop.appendChild(U.el('div.sf-cols-foot', { 'data-sf-group': '' }, [
@@ -655,7 +666,7 @@
       U.el('button.sf-cols-reset', {
         type: 'button',
         title: 'Show every column, in the original order',
-        onClick: function () { SF.store.resetColumns(); refillColumns(pop, '.sf-cols-reset'); }
+        onClick: function () { cols.store().resetColumns(); refillColumns(pop, '.sf-cols-reset'); }
       }, 'Reset')
     ]));
   }
@@ -672,7 +683,7 @@
   }
 
   function moveColumn(pop, key, step) {
-    var S = SF.store;
+    var S = cols.store();
     var order = S.state.columns.order.slice();
     var from = order.indexOf(key), to = from + step;
     if (from < 0 || to < 0 || to >= order.length) return;
@@ -709,7 +720,8 @@
       list.insertBefore(row, before);
       /* The rows' order is the new column order. */
       var order = Array.prototype.map.call(list.children, function (r) { return r.getAttribute('data-key'); });
-      SF.store.setColumns(order, SF.store.state.columns.hidden);
+      var S = cols.store();
+      S.setColumns(order, S.state.columns.hidden);
     }
     function onEnd(ev) {
       if (ev.pointerId !== pointer) return;

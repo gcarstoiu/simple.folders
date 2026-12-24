@@ -1,0 +1,413 @@
+{
+ "$description": "Made-up Compose stacks for the harness's stand-in Compose Manager (?cm=plus or ?cm=orig). 'crash' marks a container that exits again with code 1 whenever it is brought up.",
+ "containers": [
+  {
+   "id": "cm0000000001",
+   "name": "immich-server",
+   "image": "ghcr.io/immich-app/immich-server:v2.4.1",
+   "state": "running",
+   "update": 0,
+   "port": 2283,
+   "cpu": 4.1,
+   "mem": 912261120,
+   "autostart": false,
+   "wait": 0,
+   "webui": "http://tower:2283/",
+   "letter": "I",
+   "tint": "orange",
+   "labels": {
+    "com.docker.compose.project": "immich",
+    "com.docker.compose.service": "immich-server",
+    "net.unraid.docker.managed": "composeman",
+    "org.opencontainers.image.version": "v2.4.1"
+   }
+  },
+  {
+   "id": "cm0000000002",
+   "name": "immich-machine-learning",
+   "image": "ghcr.io/immich-app/immich-machine-learning:v2.4.1",
+   "state": "running",
+   "update": 0,
+   "port": 0,
+   "cpu": 1.2,
+   "mem": 1395864371,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "M",
+   "tint": "orange",
+   "labels": {
+    "com.docker.compose.project": "immich",
+    "com.docker.compose.service": "immich-machine-learning",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000003",
+   "name": "immich-postgres",
+   "image": "ghcr.io/immich-app/postgres:14",
+   "state": "running",
+   "update": 0,
+   "port": 0,
+   "cpu": 0.6,
+   "mem": 268435456,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "P",
+   "tint": "blue",
+   "labels": {
+    "com.docker.compose.project": "immich",
+    "com.docker.compose.service": "database",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000004",
+   "name": "immich-redis",
+   "image": "docker.io/valkey/valkey:8",
+   "state": "running",
+   "update": 0,
+   "port": 0,
+   "cpu": 0.2,
+   "mem": 16777216,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "R",
+   "tint": "rose",
+   "labels": {
+    "com.docker.compose.project": "immich",
+    "com.docker.compose.service": "redis",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000005",
+   "name": "paperless-broker-1",
+   "image": "docker.io/library/redis:7",
+   "state": "running",
+   "update": 0,
+   "port": 0,
+   "cpu": 0.3,
+   "mem": 12582912,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "B",
+   "tint": "rose",
+   "labels": {
+    "com.docker.compose.project": "paperless",
+    "com.docker.compose.service": "broker",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000006",
+   "name": "paperless-db-1",
+   "image": "docker.io/library/postgres:16",
+   "state": "running",
+   "update": 0,
+   "port": 0,
+   "cpu": 0.5,
+   "mem": 104857600,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "D",
+   "tint": "blue",
+   "labels": {
+    "com.docker.compose.project": "paperless",
+    "com.docker.compose.service": "db",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000007",
+   "name": "paperless-gotenberg-1",
+   "image": "docker.io/gotenberg/gotenberg:8",
+   "state": "running",
+   "update": 0,
+   "port": 0,
+   "cpu": 0.1,
+   "mem": 125829120,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "G",
+   "tint": "green",
+   "labels": {
+    "com.docker.compose.project": "paperless",
+    "com.docker.compose.service": "gotenberg",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000008",
+   "name": "paperless-tika-1",
+   "image": "docker.io/apache/tika:latest",
+   "state": "running",
+   "update": 0,
+   "port": 0,
+   "cpu": 0.4,
+   "mem": 402653184,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "T",
+   "tint": "orange",
+   "labels": {
+    "com.docker.compose.project": "paperless",
+    "com.docker.compose.service": "tika",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000009",
+   "name": "paperless-webserver-1",
+   "image": "ghcr.io/paperless-ngx/paperless-ngx:latest",
+   "state": "running",
+   "update": 0,
+   "port": 8000,
+   "cpu": 1.8,
+   "mem": 536870912,
+   "autostart": false,
+   "wait": 0,
+   "webui": "http://tower:8000/",
+   "letter": "W",
+   "tint": "teal",
+   "labels": {
+    "com.docker.compose.project": "paperless",
+    "com.docker.compose.service": "webserver",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000010",
+   "name": "monitoring-cadvisor-1",
+   "image": "gcr.io/cadvisor/cadvisor:v0.49.1",
+   "state": "stopped",
+   "update": 0,
+   "port": 0,
+   "cpu": 0,
+   "mem": 0,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "C",
+   "tint": "slate",
+   "labels": {
+    "com.docker.compose.project": "monitoring",
+    "com.docker.compose.service": "cadvisor",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000011",
+   "name": "monitoring-prometheus-1",
+   "image": "docker.io/prom/prometheus:v3.1.0",
+   "state": "running",
+   "update": 0,
+   "port": 9090,
+   "cpu": 0.9,
+   "mem": 220200960,
+   "autostart": false,
+   "wait": 0,
+   "webui": "http://tower:9090/",
+   "letter": "P",
+   "tint": "orange",
+   "labels": {
+    "com.docker.compose.project": "monitoring",
+    "com.docker.compose.service": "prometheus",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000012",
+   "name": "monitoring-grafana-1",
+   "image": "docker.io/grafana/grafana:11.4.0",
+   "state": "running",
+   "update": 0,
+   "port": 3000,
+   "cpu": 0.7,
+   "mem": 150994944,
+   "autostart": false,
+   "wait": 0,
+   "webui": "http://tower:3000/",
+   "letter": "G",
+   "tint": "amber",
+   "labels": {
+    "com.docker.compose.project": "monitoring",
+    "com.docker.compose.service": "grafana",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000013",
+   "name": "wiki-app-1",
+   "image": "ghcr.io/requarks/wiki:2",
+   "state": "stopped",
+   "update": 0,
+   "port": 0,
+   "cpu": 0,
+   "mem": 0,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "W",
+   "tint": "violet",
+   "labels": {
+    "com.docker.compose.project": "wiki",
+    "com.docker.compose.service": "app",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000014",
+   "name": "wiki-db-1",
+   "image": "docker.io/library/postgres:15",
+   "state": "stopped",
+   "update": 0,
+   "port": 0,
+   "cpu": 0,
+   "mem": 0,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "D",
+   "tint": "blue",
+   "labels": {
+    "com.docker.compose.project": "wiki",
+    "com.docker.compose.service": "db",
+    "net.unraid.docker.managed": "composeman"
+   }
+  },
+  {
+   "id": "cm0000000015",
+   "name": "edge-proxy-1",
+   "image": "docker.io/library/caddy:2",
+   "state": "running",
+   "update": 0,
+   "port": 443,
+   "cpu": 0.2,
+   "mem": 33554432,
+   "autostart": false,
+   "wait": 0,
+   "webui": "",
+   "letter": "E",
+   "tint": "slate",
+   "labels": {
+    "com.docker.compose.project": "edge",
+    "com.docker.compose.service": "proxy",
+    "net.unraid.docker.managed": "composeman"
+   }
+  }
+ ],
+ "docker": {
+  "immich-server": {
+   "network": {
+    "mode": "immich_default",
+    "ip": "172.21.1.2"
+   },
+   "status": "Up 2 days"
+  },
+  "immich-machine-learning": {
+   "network": {
+    "mode": "immich_default",
+    "ip": "172.21.1.3"
+   },
+   "status": "Up 2 days"
+  },
+  "immich-postgres": {
+   "network": {
+    "mode": "immich_default",
+    "ip": "172.21.1.4"
+   },
+   "status": "Up 2 days (healthy)"
+  },
+  "immich-redis": {
+   "network": {
+    "mode": "immich_default",
+    "ip": "172.21.1.5"
+   },
+   "status": "Up 2 days"
+  },
+  "paperless-broker-1": {
+   "network": {
+    "mode": "paperless_default",
+    "ip": "172.21.2.6"
+   },
+   "status": "Up 2 days"
+  },
+  "paperless-db-1": {
+   "network": {
+    "mode": "paperless_default",
+    "ip": "172.21.2.7"
+   },
+   "status": "Up 2 days (healthy)"
+  },
+  "paperless-gotenberg-1": {
+   "network": {
+    "mode": "paperless_default",
+    "ip": "172.21.2.8"
+   },
+   "status": "Up 2 days"
+  },
+  "paperless-tika-1": {
+   "network": {
+    "mode": "paperless_default",
+    "ip": "172.21.2.9"
+   },
+   "status": "Up 2 days"
+  },
+  "paperless-webserver-1": {
+   "network": {
+    "mode": "paperless_default",
+    "ip": "172.21.2.10"
+   },
+   "status": "Up 2 days"
+  },
+  "monitoring-cadvisor-1": {
+   "network": {
+    "mode": "monitoring_default",
+    "ip": "172.21.3.11"
+   },
+   "status": "Exited (1) 3 hours ago",
+   "crash": true
+  },
+  "monitoring-prometheus-1": {
+   "network": {
+    "mode": "monitoring_default",
+    "ip": "172.21.3.12"
+   },
+   "status": "Up 2 days"
+  },
+  "monitoring-grafana-1": {
+   "network": {
+    "mode": "monitoring_default",
+    "ip": "172.21.3.13"
+   },
+   "status": "Up 2 days"
+  },
+  "wiki-app-1": {
+   "network": {
+    "mode": "wiki_default",
+    "ip": "172.21.4.14"
+   },
+   "status": "Exited (0) 5 days ago"
+  },
+  "wiki-db-1": {
+   "network": {
+    "mode": "wiki_default",
+    "ip": "172.21.4.15"
+   },
+   "status": "Exited (0) 5 days ago"
+  },
+  "edge-proxy-1": {
+   "network": {
+    "mode": "host"
+   },
+   "status": "Up 2 days"
+  }
+ }
+}

@@ -160,6 +160,18 @@ function sf_clean_container_name(string $raw): string {
   return $name;
 }
 
+/* A Compose Manager stack's key: its folder's name under projects/. It
+ * goes into a cron line (quoted there) and into a path, so nothing that
+ * could leave that folder. */
+function sf_clean_stack_key(string $raw): string {
+  $key = trim($raw);
+  if ($key === '' || $key === '.' || $key === '..' || strlen($key) > 128
+      || preg_match('#[/\\\\\x00-\x1F\x7F]#', $key)) {
+    throw new InvalidArgumentException('Not a valid stack: '.$key);
+  }
+  return $key;
+}
+
 /* The auto-add rule is user-supplied and compiled with preg_match. Validate it
  * before storing so a bad pattern cannot wedge every later render, and anchor
  * the delimiters ourselves so the user cannot inject modifiers such as /e. */

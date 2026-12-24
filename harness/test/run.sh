@@ -1,6 +1,7 @@
 #!/bin/bash
 #
-# Run the schedule tests (PHP), then the UI tests against the harness.
+# Run the schedule tests (PHP), then the UI tests against the harness: the
+# Docker tab's (ui.mjs), then the Compose tab's (compose.mjs).
 #
 #   ./harness/test/run.sh [name-filter]      the filter applies to the UI tests
 #
@@ -49,5 +50,12 @@ for _ in $(seq 1 40); do
   sleep 0.25
 done
 
+# The Docker tab's tests, then the Compose tab's; both run, and either
+# failing fails the run.
+status=0
 HARNESS_URL="http://localhost:$PORT" CDP_URL="http://localhost:$CDP_PORT" \
-  node "$HERE/ui.mjs" "${1:-}"
+  node "$HERE/ui.mjs" "${1:-}" || status=$?
+echo
+HARNESS_URL="http://localhost:$PORT" CDP_URL="http://localhost:$CDP_PORT" \
+  node "$HERE/compose.mjs" "${1:-}" || status=$?
+exit $status

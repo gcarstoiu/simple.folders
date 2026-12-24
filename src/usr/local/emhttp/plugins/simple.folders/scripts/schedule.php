@@ -12,6 +12,9 @@
  *   php -f schedule.php folder-restart <id>     the same for a folder's members
  *   php -f schedule.php folder-stop <id>
  *   php -f schedule.php folder-start <id>
+ *   php -f schedule.php stack-restart <stack>   the same for a Compose stack,
+ *   php -f schedule.php stack-stop <stack>      through Compose
+ *   php -f schedule.php stack-start <stack>
  *   php -f schedule.php update <HH:MM>          every auto-update due at that time today
  *   php -f schedule.php cron                    rewrite schedules.cron from schedules.json
  *
@@ -32,6 +35,7 @@ require_once __DIR__.'/../include/lib/Paths.php';
 require_once __DIR__.'/../include/lib/Guard.php';
 require_once __DIR__.'/../include/lib/Schedules.php';
 require_once __DIR__.'/../include/lib/Store.php';
+require_once __DIR__.'/../include/lib/Compose.php';
 
 /* Unraid's Docker code warns freely and carries on; log, never stop. */
 set_error_handler(function ($severity, $message, $file, $line) {
@@ -62,10 +66,11 @@ if ($job === 'cron' && $arg === null) {
 try {
   if (in_array($job, ['restart', 'stop', 'start'], true) && $arg !== null) $arg = sf_clean_container_name($arg);
   elseif (in_array($job, ['folder-restart', 'folder-stop', 'folder-start'], true) && $arg !== null && preg_match('/^[a-z0-9-]{1,48}$/', $arg)) { /* a folder id */ }
+  elseif (in_array($job, ['stack-restart', 'stack-stop', 'stack-start'], true) && $arg !== null) $arg = sf_clean_stack_key($arg);
   elseif ($job === 'update' && $arg !== null) $arg = sf_clean_time($arg);
   else throw new InvalidArgumentException('unknown job');
 } catch (InvalidArgumentException $e) {
-  fwrite(STDERR, "usage: schedule.php restart|stop|start <name> | folder-restart|folder-stop|folder-start <folder id> | update <HH:MM> | cron\n");
+  fwrite(STDERR, "usage: schedule.php restart|stop|start <name> | folder-restart|folder-stop|folder-start <folder id> | stack-restart|stack-stop|stack-start <stack> | update <HH:MM> | cron\n");
   exit(2);
 }
 
@@ -136,6 +141,32 @@ sf_schedule_run($job, $arg, sf_schedules_load(), [
     exec(escapeshellcmd(SF_NOTIFY).' -e '.escapeshellarg('Simple Folders').' -s '.escapeshellarg($subject)
         .' -d '.escapeshellarg($text).' -i warning -l '.escapeshellarg('/Docker').' > /dev/null 2>&1');
     @file_put_contents($mark, (string)time());
+  },
+
+  /* Compose Manager's stacks and their containers, as the Compose tab
+   * shows them (lib/Compose.php). */
+  'stacks' => function () use ($containers) {
+    $kind = sf_cm_kind();
+    if ($kind === '') return [];
+    $all = sf_cm_assemble(array_values($containers()), $kind);
+    $services = array_column($all['containers'], 'service', 'name');
+    $out = [];
+    foreach ($all['stacks'] as $s) {
+      $out[$s['key']] = ['name' => $s['name'], 'containers' => $s['containers'],
+                         'services' => array_intersect_key($services, array_flip($s['containers']))];
+    }
+    return $out;
+  },
+
+  /* A command for a stack, or some of its services, through Compose with
+   * the files and project Compose Manager uses. */
+  'compose' => function (string $key, string $action, array $services) {
+    $kind = sf_cm_kind();
+    $stacks = sf_cm_stacks($kind);
+    if (!isset($stacks[$key])) return ['ok' => false, 'output' => 'no such stack'];
+    $answer = sf_cm_compose($stacks[$key], $kind, $action, $services);
+    sf_log('schedule: compose '.$key.' '.$action.($services ? ' '.implode(',', $services) : '').($answer['ok'] ? '' : ' failed'));
+    return $answer;
   },
 
   'sleep' => function (int $seconds) { sleep($seconds); },

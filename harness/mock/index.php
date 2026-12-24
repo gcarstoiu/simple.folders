@@ -15,9 +15,25 @@
  * Manager's section (Docker:2); ?tabbed=1 renders the tab the way Unraid's
  * "Tabbed" page view does.
  *
+ * ?cm=plus or ?cm=orig switches on a stand-in Compose Manager (Plus or the
+ * original, mock/cm.php) for every later request, until /_reset: its
+ * section and Simple Folders' Compose tab after it. ?header=1 then renders
+ * Compose Manager's own page (/Compose) instead of the Docker tab.
+ *
  * NOT part of the plugin package. Never shipped.
  */
 $theme = preg_replace('/[^a-z]/', '', $_GET['theme'] ?? 'black');
+
+/* ?cm= is kept in a cookie, which prepend.php reads on every request;
+ * reload without it so this request reads it too. */
+if (isset($_GET['cm'])) {
+  $cmWant = in_array($_GET['cm'], ['plus', 'orig'], true) ? $_GET['cm'] : '';
+  setcookie('harness_cm', $cmWant, $cmWant === '' ? time() - 3600 : 0, '/');
+  $q = $_GET; unset($q['cm']);
+  header('Location: /'.($q ? '?'.http_build_query($q) : ''));
+  exit;
+}
+$cmHeader = HARNESS_CM !== '' && isset($_GET['header']);
 
 /* ?nostream=1 turns off the live CPU/memory subscription. The nchan channel
  * is a long poll that by design never ends, which means a headless browser
@@ -34,6 +50,10 @@ $plugin = __DIR__.'/../../src/usr/local/emhttp/plugins/simple.folders';
 <title>Docker — harness (<?=htmlspecialchars($theme)?>)</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
 <script src="/webGui/javascript/nchan.js"></script>
+<?php if (HARNESS_CM !== ''): ?>
+<!-- Compose Manager loads js-yaml on its page; the stack editor uses it. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<?php endif; ?>
 <!-- Unraid's element styling, which a plugin's UI has to survive. See the
      file header: without this the harness is friendlier than a real server
      and CSS collisions ship undetected. -->
@@ -129,6 +149,13 @@ function stopAll()   { $.post('/plugins/dynamix.docker.manager/include/Container
 function checkAll()  { $.post('/plugins/dynamix.docker.manager/include/DockerUpdate.php', {}, loadlist); }
 function updateAll() { alert('[harness] update all'); }
 
+/* Compose Manager's own functions the Compose tab hands over to: record
+   the call, where a test can read it. */
+window.__harness = { calls: [] };
+function openEditorModalByProject(folder, name, tab) { window.__harness.calls.push(['openEditorModalByProject', folder, name, tab]); }
+function editStack(id) { window.__harness.calls.push(['editStack', id]); }
+function addStack() { window.__harness.calls.push(['addStack']); }
+
 $(function () { loadlist(true); });
 </script>
 
@@ -170,6 +197,43 @@ $(function () { loadlist(true); });
 <?php $composeHtml = ob_get_clean(); ?>
 
 <?php
+/* With a stand-in Compose Manager, its section as each version draws it:
+   Plus's table has an id and a button row; the original's has neither, and
+   its editor is a pane above the table. Rows are a token few: the Compose
+   tab hides them. */
+if (HARNESS_CM !== '') {
+  $cmRows = '';
+  foreach ((array)glob(cm_root().'/*', GLOB_ONLYDIR) as $d) {
+    $cmRows .= '<tr><td>'.htmlspecialchars(basename($d)).'</td><td>…</td></tr>';
+  }
+  ob_start();
+  if (HARNESS_CM === 'plus') { ?>
+<span class='tipsterallowed' hidden></span>
+<div class="TableContainer">
+  <table id="compose_stacks" class="tablesorter shift"><thead><tr><th>Stack</th><th>Status</th></tr></thead>
+    <tbody id="compose_list"><?=$cmRows?></tbody></table>
+</div>
+<span class='tipsterallowed'>
+  <input type='button' value='Add New Stack' onclick='addStack();'>
+  <input type='button' value='Start All' id='startAllBtn'>
+  <input type='button' value='Stop All' id='stopAllBtn'>
+</span><br>
+<div id="editor-modal-overlay" style="display:none"></div>
+<?php } else { ?>
+<div class='editing' hidden><div id='itemEditor'></div></div>
+<span class='tipsterallowed' hidden></span>
+<table class="tablesorter shift">
+<thead><tr><th style="text-align:left">Stack</th><th></th><th style="text-align:left" colspan="3">Commands</th><th style="text-align:left">Auto Start</th></tr></thead>
+<?=$cmRows?>
+</table>
+<span class='tipsterallowed'><input type='button' value='Add New Stack' onclick='addStack();'><span><br>
+<?php }
+  $composeHtml = ob_get_clean();
+
+}
+?>
+
+<?php
 /* Render the plugin page the way emhttp does: read the header above the ---
    separator, then evaluate the rest as PHP+HTML. */
 $page = $plugin.'/simple.folders.Docker.page';
@@ -188,6 +252,25 @@ if (file_exists($page)) {
   $pluginHtml = '<p style="padding:16px;color:#FF9B9B">plugin page not found: '.htmlspecialchars($page).'</p>';
 }
 
+/* After the Docker tab's page, as emhttp renders Docker:1 before Docker:2:
+   that page marks the shared scripts as loaded. */
+if (HARNESS_CM !== '') {
+  /* Simple Folders' page, evaluated as emhttp does: its text, with the
+     document root where the plugin is installed. */
+  $cmPageFile = $plugin.'/simple.folders.'.($cmHeader ? 'ComposeHeader' : 'Compose').'.page';
+  $cmRaw = file_get_contents($cmPageFile);
+  $cmCut = strpos($cmRaw, "\n---\n");
+  $cmMenu = @parse_ini_string(substr($cmRaw, 0, $cmCut))['Menu'] ?? '';
+  /* Compose Manager's own page has no Docker tab page on it. */
+  if ($cmHeader) unset($GLOBALS['sfSharedLoaded']);
+  $docrootSaved = $docroot;
+  $docroot = realpath(__DIR__.'/../../src/usr/local/emhttp');
+  ob_start();
+  eval('?>'.substr($cmRaw, $cmCut + 5));
+  $cmPluginHtml = ob_get_clean();
+  $docroot = $docrootSaved;
+}
+
 /* The Docker tab's pages, ordered as emhttp's find_pages() orders them: keyed
    "<rank><name>" and natural-sorted, so a page with no rank sorts last. Each
    titled page gets a heading, as in the non-tabbed layout. */
@@ -195,8 +278,18 @@ $pages = [
   ['name' => 'DockerContainers', 'Menu' => 'Docker:1', 'Title' => 'Docker Containers', 'html' => $stockHtml],
   ['name' => 'simple.folders.Docker', 'Menu' => $pluginMenu, 'html' => $pluginHtml],
 ];
-if (isset($_GET['compose'])) {
+if (isset($_GET['compose']) || HARNESS_CM !== '') {
   $pages[] = ['name' => 'compose.manager', 'Menu' => 'Docker:2', 'Title' => 'Compose', 'html' => $composeHtml];
+}
+if (HARNESS_CM !== '') {
+  $pages[] = ['name' => 'simple.folders.Compose', 'Menu' => $cmMenu, 'html' => $cmPluginHtml];
+}
+/* Compose Manager's own page: its section, then the pages under its menu. */
+if ($cmHeader) {
+  $pages = [
+    ['name' => 'Compose', 'Menu' => 'Docker:0', 'Title' => 'Docker Compose', 'html' => $composeHtml],
+    ['name' => 'simple.folders.ComposeHeader', 'Menu' => 'Docker:1', 'html' => $cmPluginHtml],
+  ];
 }
 $tab = [];
 foreach ($pages as $p) {

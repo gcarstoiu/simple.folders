@@ -1,0 +1,23 @@
+Menu="Compose:1"
+Cond="$var['fsState'] == 'Started' && is_file('/var/run/dockerd.pid') && is_file('/usr/local/emhttp/plugins/compose.manager/Compose.page') && preg_match('/^SHOW_COMPOSE_IN_HEADER_MENU=.?true/mi', (string)@file_get_contents('/boot/config/plugins/compose.manager/compose.manager.cfg'))"
+Markdown="false"
+Tabs="false"
+---
+<?PHP
+/* simple.folders - Simple Folders on Compose Manager's own page.
+ * Copyright (C) 2026  gcarstoiu
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2, as published
+ * by the Free Software Foundation.
+ *
+ * Set to show in the header menu, Compose Manager draws its list on its own
+ * page, Compose.page (/Compose, Type="xmenu"), instead of the Docker tab.
+ * Unraid renders an xmenu page's content and then the pages whose Menu is
+ * its name, so this follows that list there. The page itself is
+ * include/ComposePage.php, shared with simple.folders.Compose.page.
+ */
+defined('SF_COMPOSE_PAGE') || define('SF_COMPOSE_PAGE', true);
+/* Unraid evaluates a page's text, so __DIR__ would not be this folder. */
+include "$docroot/plugins/simple.folders/include/ComposePage.php";
+?>

@@ -115,7 +115,12 @@
      * if nchan is unavailable those two columns simply stay empty.
      * These updates patch the existing cells rather than redrawing. */
     SF.store.onLive(function () { SF.render.updateLive(mount); });
-    SF.api.subscribe('dockerload', function (text) { SF.store.applyLive(text); });
+    /* One subscription for the page: the Compose tab, when it is here too,
+     * reads the same samples. */
+    SF.api.subscribe('dockerload', function (text) {
+      SF.store.applyLive(text);
+      if (SF.compose && SF.compose.store) SF.compose.store.applyLive(text);
+    });
 
     /* Unraid reloads its own table on its own schedule. When it does, our
      * view may be stale - pick up the change without waiting for the poll. */
@@ -127,6 +132,9 @@
   }
 
   SF.refresh = refresh;
+
+  /* For the Compose tab on a page without this one (compose-app.js). */
+  SF.boot = { sprite: loadSprite };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start);

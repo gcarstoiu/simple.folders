@@ -47,14 +47,20 @@
   /* ---------------------------------------------------------------------
    * A container's schedule
    * ------------------------------------------------------------------- */
-  SCH.open = function (ct) {
-    var S = SF.store;
+  /* The Compose tab passes its own store (compose-actions.js): there a
+   * container follows its stack's schedule, not a folder's.
+   *   opts.store    has schedule(name), status(ct), setSchedules()
+   *   opts.follows  the stack whose schedule covers it, or null */
+  SCH.open = function (ct, opts) {
+    opts = opts || {};
+    var S = opts.store || SF.store;
     var draft = draftOf(S.schedule(ct.name));
-    var follows = S.followedFolder(ct.name);
+    var follows = opts.store ? opts.follows : SF.store.followedFolder(ct.name);
+    var what = opts.store ? 'stack' : 'folder';
     var parts = partsOf(draft, {
       restart: 'On the days you pick',
       off: 'Stopped every day for a while',
-      update: 'On the days you pick, at one time'
+      update: opts.store && ct.service ? 'Pulls its image, then brings it up when it changed' : 'On the days you pick, at one time'
     });
 
     var status = S.status(ct);
@@ -66,10 +72,10 @@
         U.el('span', { text: status.label })
       ]),
       before: follows ? U.el('div.sf-sch-note', null, [
-        U.glyph('folder'),
+        U.glyph(what === 'stack' ? 'stack' : 'folder'),
         U.el('div.sf-sch-note-text', null, [
-          U.el('span.sf-sch-note-title', { text: 'Follows the ' + follows.name + ' folder’s schedule' }),
-          U.el('span', { text: 'What is set here is kept but does not run. To run it, switch this container off in the folder’s Schedule…' })
+          U.el('span.sf-sch-note-title', { text: 'Follows the ' + follows.name + ' ' + what + '’s schedule' }),
+          U.el('span', { text: 'What is set here is kept but does not run. To run it, switch this container off in the ' + what + '’s Schedule…' })
         ])
       ]) : null,
       parts: parts,
@@ -77,7 +83,12 @@
       save: function (schedule) {
         return SF.api.saveSchedule(ct.name, schedule);
       },
-      onSaved: function (data) { S.setSchedules(data.schedules, data.folderSchedules); }
+      onSaved: function (data) {
+        /* Both tabs show it, when both are on the page. */
+        var compose = SF.compose && SF.compose.store;
+        if (compose && compose.state.loaded) compose.setSchedules(data.schedules, data.stackSchedules);
+        if (SF.store.state.loaded) SF.store.setSchedules(data.schedules, data.folderSchedules);
+      }
     });
   };
 

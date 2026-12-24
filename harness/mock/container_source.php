@@ -14,8 +14,9 @@ require_once __DIR__.'/state.php';
 const HARNESS_HOST = '10.0.0.10';
 
 function sf_containers_source(): array {
-  $cts = harness_load();
-  $fixture = (array)json_decode((string)file_get_contents(HARNESS_FIXTURES), true);
+  /* A container a Compose "down" removed is not listed. */
+  $cts = array_values(array_filter(harness_load(), fn($ct) => empty($ct['removed'])));
+  $fixture = harness_fixture();
   $docker = (array)($fixture['docker'] ?? []);
   $templates = (array)($fixture['templates'] ?? []);
 

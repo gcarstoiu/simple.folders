@@ -28,14 +28,19 @@
     return typeof root.csrf_token === 'string' ? root.csrf_token : '';
   }
 
-  function post(url, params) {
+  /* An array value is sent as repeated fields, key[] = each. */
+  function form(params) {
     var body = new URLSearchParams();
     Object.keys(params || {}).forEach(function (key) {
       var value = params[key];
       if (value === null || value === undefined) return;
+      if (Array.isArray(value)) { value.forEach(function (v) { body.append(key + '[]', v); }); return; }
       body.append(key, typeof value === 'boolean' ? String(value) : value);
     });
+    return body.toString();
+  }
 
+  function send(url, params) {
     return fetch(url, {
       method: 'POST',
       credentials: 'same-origin',
@@ -43,9 +48,11 @@
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
         'X-CSRF-Token': token()
       },
-      body: body.toString()
-    }).then(readJson);
+      body: form(params)
+    });
   }
+
+  function post(url, params) { return send(url, params).then(readJson); }
 
   function get(url) {
     return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
@@ -81,6 +88,30 @@
    * ------------------------------------------------------------------- */
 
   API.data = function () { return get(PLUGIN + '/Data.php'); };
+
+  /* The Compose tab (compose-*.js). */
+  API.stacks = function () { return get(PLUGIN + '/Stacks.php'); };
+  API.stackLook = function (key, look) { return post(PLUGIN + '/Compose.php', { action: 'look', stack: key, look: JSON.stringify(look) }); };
+  API.stackOrder = function (keys) { return post(PLUGIN + '/Compose.php', { action: 'order', stacks: keys.join(',') }); };
+  API.forgetStack = function (key) { return post(PLUGIN + '/Compose.php', { action: 'forget', stack: key }); };
+  API.stackRun = function (key, command) { return post(PLUGIN + '/Compose.php', { action: 'run', stack: key, command: command }); };
+  API.stackJob = function (id) { return get(PLUGIN + '/Compose.php?job=' + encodeURIComponent(id)); };
+  API.saveStackSchedule = function (key, schedule) {
+    return post(PLUGIN + '/Schedules.php', { action: 'setStack', stack: key, schedule: JSON.stringify(schedule) });
+  };
+
+  /* Compose Manager's own endpoints, which answer in text: some JSON, some
+   * a plain line. The text comes back as it is; compose-actions.js reads
+   * it. A refusal by Unraid's CSRF gate is the same as for ours. */
+  API.composeManager = function (path, params) {
+    return send('/plugins/compose.manager/' + path, params).then(function (response) {
+      return response.text().then(function (text) {
+        if (response.status === 403) throw new Error('Session expired — reload the page and try again');
+        if (!response.ok) throw new Error('Compose Manager answered ' + response.status);
+        return text;
+      });
+    });
+  };
 
   API.saveFolder   = function (folder) { return post(PLUGIN + '/Folders.php', { action: 'save',   folder: JSON.stringify(folder) }); };
   API.deleteFolder = function (id)     { return post(PLUGIN + '/Folders.php', { action: 'delete', id: id }); };
@@ -121,8 +152,8 @@
 
   /* Which columns show and in what order; saved on the server for every
    * device. Data.php reads it back. */
-  API.saveColumns = function (order, hidden) {
-    return post(PLUGIN + '/Columns.php', { action: 'set', order: order.join(','), hidden: hidden.join(',') });
+  API.saveColumns = function (order, hidden, tab) {
+    return post(PLUGIN + '/Columns.php', { action: 'set', order: order.join(','), hidden: hidden.join(','), tab: tab || null });
   };
 
   API.searchIcons    = function (q)    { return post(PLUGIN + '/Icons.php', { action: 'search',   query: q }); };

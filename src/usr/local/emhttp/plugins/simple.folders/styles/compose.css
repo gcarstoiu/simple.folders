@@ -1,0 +1,243 @@
+/* simple.folders - what the Compose tab adds to the Docker tab's look.
+ * Copyright (C) 2026  gcarstoiu
+ *
+ * This program is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2, as published
+ * by the Free Software Foundation.
+ *
+ * The table, rows, popovers and dialogs are the Docker tab's (table.css,
+ * menus.css, editor.css, schedule.css). These are the few parts only this
+ * tab has.
+ */
+
+/* The note above the table: the original Compose Manager's start order. */
+.sf-root .sf-cm-note {
+  display: flex; align-items: flex-start; gap: 10px;
+  margin: 0 16px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--sf-border-row);
+  border-radius: 10px;
+  background: var(--sf-bg-well);
+  color: var(--sf-text-secondary);
+  font-size: var(--sf-fs-small);
+}
+.sf-root .sf-cm-note svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--sf-accent-chip-fg); }
+
+/* Every stack at once, under the table. */
+.sf-root .sf-cm-foot {
+  display: flex; flex-wrap: wrap; gap: 10px;
+  padding: 16px 16px 0;
+}
+.sf-root .sf-cm-foot .sf-btn { display: inline-flex; align-items: center; gap: 7px; }
+.sf-root .sf-cm-foot .sf-btn svg { width: 16px; height: 16px; flex: none; color: var(--sf-text-muted); }
+.sf-root .sf-cm-foot .sf-btn-warn svg { color: inherit; }
+
+/* A stack Compose Manager does not hold: no grip, no drag. */
+.sf-root .sf-grip-space { flex: none; width: 20px; }
+.sf-root .sf-row-stack.is-outside,
+.sf-root .sf-row-stack.is-outside:hover { cursor: default; }
+.sf-root .sf-cm-outside {
+  display: inline-flex; align-items: center;
+  height: 20px; padding: 0 8px;
+  border: 1px dashed var(--sf-border-control);
+  border-radius: 999px;
+  color: var(--sf-text-muted);
+  font-size: var(--sf-fs-eyebrow);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.sf-root .sf-row-stack .sf-folder-line1 { flex-wrap: wrap; row-gap: 4px; }
+
+.sf-root .sf-cm-with { font-size: var(--sf-fs-caption); }
+
+/* ---- popovers ---- */
+.sf-root .sf-ctm-strip.sf-cm-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sf-root .sf-cm-ronote {
+  margin: 0;
+  padding: 4px 9px 10px;
+  color: var(--sf-text-muted);
+  font-size: var(--sf-fs-caption);
+  line-height: 17px;
+}
+.sf-root .sf-cm-instack {
+  display: flex; align-items: center; gap: 8px;
+  padding: 2px 4px 6px;
+  font-size: var(--sf-fs-caption);
+  color: var(--sf-text-secondary);
+}
+.sf-root .sf-cm-stile {
+  display: grid; place-items: center;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sf-root .sf-cm-stile svg { width: 14px; height: 14px; }
+.sf-root .sf-cm-stile[data-color="slate"]  { background: var(--sf-slate-tile);  color: var(--sf-slate-glyph); }
+.sf-root .sf-cm-stile[data-color="blue"]   { background: var(--sf-blue-tile);   color: var(--sf-blue-glyph); }
+.sf-root .sf-cm-stile[data-color="teal"]   { background: var(--sf-teal-tile);   color: var(--sf-teal-glyph); }
+.sf-root .sf-cm-stile[data-color="green"]  { background: var(--sf-green-tile);  color: var(--sf-green-glyph); }
+.sf-root .sf-cm-stile[data-color="amber"]  { background: var(--sf-amber-tile);  color: var(--sf-amber-glyph); }
+.sf-root .sf-cm-stile[data-color="orange"] { background: var(--sf-orange-tile); color: var(--sf-orange-glyph); }
+.sf-root .sf-cm-stile[data-color="rose"]   { background: var(--sf-rose-tile);   color: var(--sf-rose-glyph); }
+.sf-root .sf-cm-stile[data-color="violet"] { background: var(--sf-violet-tile); color: var(--sf-violet-glyph); }
+
+/* ---- on a phone a popover is a sheet from the bottom ---- */
+.sf-root .sf-cm-scrim {
+  position: fixed; inset: 0;
+  z-index: 10049;
+  background: var(--sf-scrim);
+}
+.sf-root .sf-menu.sf-cm-sheet {
+  position: fixed;
+  top: auto; left: 0; right: 0; bottom: 0;
+  width: auto;
+  max-height: 86vh;
+  max-height: 86dvh;
+  padding: 6px 10px max(18px, env(safe-area-inset-bottom, 0px));
+  border-width: 1px 0 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -14px 38px rgba(0, 0, 0, .45);
+  animation: sf-sheet-in 220ms ease-out;
+}
+.sf-root .sf-cm-sheet .sf-sheet-grab {
+  display: block;
+  width: 36px; height: 4px; margin: 2px auto 8px;
+  border-radius: 2px;
+  background: var(--sf-border-control);
+}
+.sf-root .sf-cm-sheet .sf-ctm-act { min-height: 64px; }
+.sf-root .sf-cm-sheet .sf-menu-item { min-height: 44px; }
+
+/* ---- the stack editor ---- */
+.sf-root .sf-ed-cols.sf-cm-cols { grid-template-columns: 330px minmax(0, 1fr); gap: 24px; }
+.sf-root .sf-cm-files { gap: 10px; }
+.sf-root .sf-cm-filetabs .sf-mono { font-family: var(--sf-font-mono); }
+.sf-root .sf-cm-pane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sf-root .sf-cm-codebox {
+  display: flex;
+  height: 440px;
+  border: 1px solid var(--sf-border-row);
+  border-radius: 10px;
+  background: var(--sf-bg-input);
+  overflow: hidden;
+  font-family: var(--sf-font-mono);
+  font-size: 12.5px;
+  line-height: 19px;
+}
+.sf-root .sf-cm-gutter {
+  flex: none;
+  width: 46px;
+  padding: 10px 12px 10px 0;
+  overflow: hidden;
+  color: var(--sf-text-faint);
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+}
+.sf-root .sf-cm-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 10px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--sf-text);
+  font: inherit;
+  line-height: inherit;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+}
+.sf-root .sf-cm-codebox:focus-within { box-shadow: 0 0 0 2px var(--sf-accent); }
+.sf-root .sf-cm-check { min-height: 18px; color: var(--sf-running-text); font-size: var(--sf-fs-caption); }
+.sf-root .sf-cm-check.is-warn { color: var(--sf-warn-fg); }
+.sf-root .sf-cm-check.is-bad { color: var(--sf-danger-fg); }
+
+.sf-root .sf-cm-labelwrap { overflow-x: auto; }
+.sf-root .sf-cm-labels { width: 100%; border-collapse: collapse; font-size: var(--sf-fs-small); }
+.sf-root .sf-cm-labels th {
+  height: 34px; padding: 0 10px 0 0;
+  color: var(--sf-text-faint);
+  font-family: var(--sf-font-mono); font-size: var(--sf-fs-eyebrow); font-weight: 400;
+  letter-spacing: .1em; text-transform: uppercase; text-align: left;
+}
+.sf-root .sf-cm-labels td { height: 52px; padding: 0 10px 0 0; border-top: 1px solid var(--sf-border-row); }
+.sf-root .sf-cm-labels .sf-input { height: 36px; font-size: 12px; min-width: 110px; }
+.sf-root .sf-cm-shell { min-width: 90px; }
+.sf-root .sf-cm-svc { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.sf-root .sf-cm-svc-tile { width: 26px; height: 26px; border-radius: 7px; flex: none; font-size: 11px; }
+
+.sf-root .sf-cm-edfoot { flex-wrap: wrap; }
+.sf-root .sf-cm-more {
+  margin-left: 8px;
+  color: var(--sf-accent);
+  font-size: var(--sf-fs-small);
+  text-align: left;
+}
+.sf-root .sf-cm-more:hover { color: var(--sf-accent-hover); text-decoration: underline; }
+.sf-root .sf-cm-save-error:empty { display: none; }
+.sf-root .sf-cm-save-error { flex: 1 1 100%; order: -1; }
+
+/* ---- Delete stack ---- */
+.sf-root .sf-cm-files-list {
+  display: flex; flex-direction: column; gap: 4px;
+  margin: 8px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--sf-border-row);
+  border-radius: 10px;
+  background: var(--sf-bg-well);
+  font-size: var(--sf-fs-small);
+}
+.sf-root .sf-cm-files-list .sf-mono { font-family: var(--sf-font-mono); }
+.sf-root .sf-cm-files-list small { color: var(--sf-text-faint); font-size: var(--sf-fs-eyebrow); }
+.sf-root .sf-cm-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.sf-root .sf-cm-opt {
+  display: flex; gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--sf-border-row);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.sf-root .sf-cm-opt.is-on { border-color: var(--sf-accent); background: var(--sf-accent-soft-bg); }
+.sf-root .sf-cm-opt input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--sf-accent); }
+.sf-root .sf-cm-opt-text { display: flex; flex-direction: column; gap: 2px; }
+.sf-root .sf-cm-opt-text b { font-weight: 600; }
+.sf-root .sf-cm-opt-text span { color: var(--sf-text-muted); font-size: var(--sf-fs-caption); line-height: 17px; }
+
+/* ---- the schedule: Plus also updates this stack ---- */
+.sf-root .sf-cm-clash {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--sf-warn-border);
+  border-radius: 10px;
+  background: var(--sf-warn-bg);
+  color: var(--sf-warn-fg);
+  font-size: var(--sf-fs-small);
+  line-height: 18px;
+}
+.sf-root .sf-cm-clash p { margin: 0; }
+.sf-root .sf-cm-clash .sf-btn.sf-cm-clash-btn {
+  align-self: flex-start;
+  height: 34px; padding: 0 12px;
+  border-color: var(--sf-warn-border);
+  background: transparent;
+  color: var(--sf-warn-fg);
+  font-size: var(--sf-fs-caption); font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .sf-root .sf-ed-cols.sf-cm-cols { grid-template-columns: 1fr; }
+  .sf-root .sf-cm-codebox { height: 320px; }
+}
+
+@media (max-width: 768px) {
+  .sf-root .sf-cm-note { margin-inline: 12px; }
+  .sf-root .sf-cm-foot { padding-inline: 12px; }
+}
+@media (max-width: 560px) {
+  .sf-root .sf-cm-foot .sf-btn { height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-root .sf-menu.sf-cm-sheet { animation: none; }
+}
