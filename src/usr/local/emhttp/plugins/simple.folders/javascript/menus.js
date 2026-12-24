@@ -764,6 +764,24 @@
     }
   }
 
+  /* The shell and its parts, for the Compose tab's popovers (compose.js):
+   * one popover open at a time across both tabs, the same keys and the same
+   * look. */
+  M.kit = {
+    mount: function (trigger, align, node, kind) { mount(trigger, align, node, onPopoverKey, kind); },
+    focusFirst: function (pop) {
+      var groups = popoverGroups(pop);
+      if (groups.length) entryOf(groups[0]).focus();
+    },
+    act: act,
+    listRow: listRow,
+    hinted: hinted,
+    linkRow: linkRow,
+    busyNote: busyNote,
+    ordinal: ordinal,
+    details: detailsSection
+  };
+
   /* Groups that have something to focus, in document order. */
   function popoverGroups(pop) {
     return Array.prototype.slice.call(pop.querySelectorAll('[data-sf-group]'))
