@@ -23,12 +23,16 @@ cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 # The server side of container schedules first: plain PHP, no browser.
-if command -v php >/dev/null 2>&1; then
-  php "$REPO/harness/test/schedules.php"
-else
-  docker run --rm -v "$REPO:/app" -w /app -u "$(id -u):$(id -g)" \
-    "${PHP_IMAGE:-php:8.3-cli-alpine}" php harness/test/schedules.php
-fi
+# Then reading Compose Manager's stacks and a stack schedule's commands.
+for suite in schedules compose; do
+  if command -v php >/dev/null 2>&1; then
+    php "$REPO/harness/test/$suite.php"
+  else
+    docker run --rm -v "$REPO:/app" -w /app -u "$(id -u):$(id -g)" \
+      "${PHP_IMAGE:-php:8.3-cli-alpine}" php "harness/test/$suite.php"
+  fi
+  echo
+done
 echo
 
 curl -sf -o /dev/null "http://localhost:$PORT/" || {

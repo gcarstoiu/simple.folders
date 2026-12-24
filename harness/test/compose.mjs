@@ -151,6 +151,34 @@ const TESTS = [
     await shot('02-menu');
   }),
 
+  t('compose: a container\'s menu belongs to its stack', async () => {
+    await fresh('plus');
+    await page.click(`${stackRow('paperless')} .sf-chevron`);
+    await settle();
+    await page.click('#sfc-root .sf-row-ct[data-container="paperless-webserver-1"] .sf-kebab');
+    await page.waitForSelector('.sf-cm-pop.sf-ctm');
+    const pop = await page.$eval('.sf-cm-pop', (p) => ({
+      list: [...p.querySelectorAll('.sf-ctm-list .sf-menu-label')].map((n) => n.textContent),
+      stack: p.querySelector('.sf-cm-instack') ? p.querySelector('.sf-cm-instack').textContent : '',
+      foot: p.querySelectorAll('.sf-ctm-foot').length,
+      chips: p.querySelectorAll('.sf-ctm-chip').length
+    }));
+    ok(pop.list.includes('Edit stack…') && pop.list.includes('Schedule…'), 'list: ' + pop.list);
+    ok(pop.stack === 'paperless · service webserver', 'its stack: ' + pop.stack);
+    ok(pop.foot === 0 && pop.chips === 0, 'no folder chips, no Force update or Remove');
+    await press('.sf-cm-pop .sf-ctm-list', 'Schedule…');
+    await page.waitForSelector('.sf-sch');
+    ok((await text('.sf-sch-note-title')) === 'Follows the paperless stack’s schedule', 'note: ' + await text('.sf-sch-note-title'));
+    await page.keyboard.press('Escape');
+    await settle();
+    await page.click('#sfc-root .sf-row-ct[data-container="paperless-webserver-1"] .sf-kebab');
+    await page.waitForSelector('.sf-cm-pop.sf-ctm');
+    await press('.sf-cm-pop .sf-ctm-list', 'Edit stack…');
+    await page.waitForSelector('.sf-cm-labels', { timeout: 10000 });
+    ok(await page.evaluate(() => document.activeElement && document.activeElement.closest('tr[data-service="webserver"]') !== null),
+       'the editor opens on the container\'s labels');
+  }),
+
   t('compose: a stack outside Compose Manager offers start, stop and restart only', async () => {
     await fresh('plus');
     await openMenu('outside:edge');
@@ -299,6 +327,28 @@ const TESTS = [
     ok(file('cm/projects/paperless/description') === 'Paper archive', 'the description');
     ok(file('cm/projects/paperless/webui_url') === 'http://[IP]:[PORT:8010]/', 'the WebUI');
     ok(existsSync(join(STATE, 'cm/projects/paperless/wait_for_healthy')), 'Plus\'s other settings kept');
+  }),
+
+  t('compose: saving a stack after a refresh keeps its name and Plus\'s own icon', async () => {
+    await fresh('plus');
+    /* An icon set in Plus, and none chosen here. */
+    writeFileSync(join(STATE, 'cm/projects/wiki/icon_url'), 'https://example.org/wiki.png');
+    const looks = json('config/stacks.json');
+    delete looks.stacks.wiki;
+    writeFileSync(join(STATE, 'config/stacks.json'), JSON.stringify(looks));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#sfc-root .sf-card');
+    ok((await page.$eval(`${stackRow('wiki')} .sf-folder-icon img`, (n) => n.getAttribute('src'))).includes('IconCache.php?src='), 'Plus\'s picture shows');
+    await openMenu('wiki');
+    await press('.sf-cm-pop .sf-ctm-list', 'Edit stack…');
+    await waitFor(async () => (await page.$eval('.sf-cm-code', (n) => n.value)).includes('services:'), 'the compose file');
+    await pause(6000);
+    await page.$eval('#sf-cm-desc', (n) => { n.value = ''; });
+    await page.type('#sf-cm-desc', 'Team notes');
+    await press('.sf-dialog-foot', 'Save');
+    await waitFor(async () => (await count('.sf-cm-code')) === 0, 'the editor to close: ' + await text('.sf-cm-save-error') + ' ' + await text('#sf-cm-name-error'));
+    ok(json('config/stacks.json').stacks.wiki.icon === null, 'no icon of its own written');
+    ok(file('cm/projects/wiki/icon_url') === 'https://example.org/wiki.png', 'Plus\'s icon left as it was');
   }),
 
   t('compose: a new stack is made by Compose Manager, with its files', async () => {

@@ -60,7 +60,11 @@
       name: stack ? stack.name : '',
       description: stack ? stack.description || '' : '',
       color: stack ? stack.color || 'slate' : 'slate',
-      icon: stack && stack.ownIcon ? JSON.parse(JSON.stringify(stack.ownIcon)) : { type: 'glyph', key: 'folder' },
+      /* Its own icon; else Plus's picture, kept as long as no other is
+       * picked here; else the folder glyph. */
+      icon: stack && stack.ownIcon ? JSON.parse(JSON.stringify(stack.ownIcon))
+        : stack && stack.icon && stack.icon.type === 'url' ? { type: 'url', url: stack.icon.url }
+        : { type: 'glyph', key: 'folder' },
       webui: stack ? stack.webuiRaw || '' : '',
       compose: creating ? 'services:\n' : '',
       env: '',
@@ -98,6 +102,7 @@
         var ct = S().container(draft.icon.name);
         if (ct) return SF.render.containerTile(ct, 'sf-folder-img');
       }
+      if (draft.icon.type === 'url') return U.el('img.sf-folder-img', { src: draft.icon.url, alt: '' });
       return U.glyph(draft.icon.key || 'folder', 'sf-folder-glyph');
     }
 
@@ -482,7 +487,8 @@
       error.textContent = '';
       var name = draft.name.trim().replace(/\s+/g, ' ');
       if (!name) { nameError.textContent = 'Give the stack a name'; nameInput.focus(); return; }
-      if (S().state.stacks.some(function (s) { return s !== stack && s.name.toLowerCase() === name.toLowerCase(); })) {
+      /* By folder: the list is redrawn every few seconds, with new objects. */
+      if (S().state.stacks.some(function (s) { return (!stack || s.key !== stack.key) && s.name.toLowerCase() === name.toLowerCase(); })) {
         nameError.textContent = 'Another stack already has that name'; nameInput.focus(); return;
       }
       /* The original runs a stack under its name: renamed while its
@@ -516,8 +522,9 @@
         if (draft.env !== loaded.env) steps.push(function () { return saveFile('saveEnv', key, draft.env); });
         if (override !== null) steps.push(function () { return saveFile('saveOverride', key, override); });
         if (plus && (draft.webui !== loaded.webui || webIconChanged())) steps.push(function () { return savePlusSettings(key); });
+        /* Plus's own picture is not kept here: left as it is, it stays Plus's. */
         steps.push(function () {
-          return SF.api.stackLook(key, { color: draft.color, icon: draft.icon, webui: plus ? '' : draft.webui });
+          return SF.api.stackLook(key, { color: draft.color, icon: draft.icon.type === 'url' ? null : draft.icon, webui: plus ? '' : draft.webui });
         });
         return steps.reduce(function (p, step) { return p.then(step); }, Promise.resolve());
       }).then(function () {

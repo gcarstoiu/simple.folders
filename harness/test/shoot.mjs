@@ -111,5 +111,35 @@ const clip = await page.evaluate(() => {
 await page.screenshot({ path: join(OUT, 'screenshot-schedule.png'), clip, captureBeyondViewport: false });
 console.log('  screenshot-schedule.png');
 
+/* The Compose tab, against the stand-in Compose Manager Plus: its stacks
+ * in start order, paperless unfolded, then the Compose projects outside
+ * it. Only the Compose section is kept. */
+await page.goto(`${BASE}/_reset`, { waitUntil: 'domcontentloaded' });
+await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
+await page.setViewport({ width: WIDTH, height: 900 });
+await page.goto(`${BASE}/?nostream=1&cm=plus`, { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('#sfc-root .sf-card');
+await page.evaluate(() => {
+  document.querySelector('.harness-bar')?.remove();
+  document.body.style.background = '#101215';
+  const C = window.SimpleFolders.compose;
+  C.store.state.containers.forEach((ct) => {
+    if (ct.state === 'running') C.store.state.live[ct.name] = { cpu: ct.cpu ?? 0, mem: ct.mem ?? 0 };
+  });
+  C.store.state.expanded = { paperless: true };
+  C.store.emit();
+});
+await pause(300);
+const compose = await page.evaluate(() => {
+  const r = document.getElementById('sfc-root').getBoundingClientRect();
+  return { y: Math.floor(r.top + window.scrollY), height: Math.ceil(r.height) };
+});
+await page.setViewport({ width: WIDTH, height: compose.y + compose.height + 16 });
+await pause(300);
+await page.screenshot({ path: join(OUT, 'screenshot-compose.png'),
+  clip: { x: 0, y: compose.y - 8, width: WIDTH, height: compose.height + 24 }, captureBeyondViewport: false });
+console.log('  screenshot-compose.png');
+await page.goto(`${BASE}/_reset`, { waitUntil: 'domcontentloaded' });
+
 await page.close();
 await browser.disconnect();

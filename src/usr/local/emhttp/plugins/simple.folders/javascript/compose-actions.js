@@ -503,8 +503,15 @@
                           { action: 'composeLogs', path: q(stack.path), profile: '' })
       .then(function (text) {
         var url = String(text).trim();
-        if (!/^\//.test(url) || /arrayNotStarted/.test(url)) throw new Error(url ? 'The array is not started' : 'Compose Manager has no logs to show');
-        root.open(url, 'Logs_' + stack.key, 'height=' + height + ',width=' + width + ',resizable=yes,scrollbars=yes');
+        if (/arrayNotStarted/.test(url)) throw new Error('The array is not started');
+        if (/^\/plugins\//.test(url)) {
+          root.open(url, 'Logs_' + stack.key, 'height=' + height + ',width=' + width + ',resizable=yes,scrollbars=yes');
+          return;
+        }
+        /* The original set to "basic" output answers with the command
+         * itself, which its own page hands to Unraid's openBox. */
+        if (url && typeof root.openBox === 'function') { root.openBox(url, 'Logs: ' + stack.name, height, width, true); return; }
+        throw new Error('Compose Manager has no logs to show');
       })
       .catch(function (err) { SF.jobs.toast(err.message, 'error'); });
   };
