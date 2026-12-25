@@ -19,7 +19,7 @@
  *              chips, no Force update or Remove (Compose would put it
  *              back); Edit opens the stack's editor.
  *
- * On a phone each opens as a sheet from the bottom of the screen.
+ * Both open as the Docker tab's do, on a phone too.
  */
 (function (root) {
   'use strict';
@@ -29,30 +29,10 @@
   var C = SF.compose = SF.compose || {};
   var M = C.menus = {};
 
-  var PHONE = '(max-width: 560px)';
-
   function K() { return SF.menus.kit; }
 
-  /* A popover, or on a phone a sheet over a scrim. */
   function present(trigger, align, pop, kind) {
-    var sheet = !!(root.matchMedia && root.matchMedia(PHONE).matches);
-    var scrim = null;
-    if (sheet) {
-      pop.classList.add('sf-cm-sheet');
-      pop.insertBefore(U.el('div.sf-sheet-grab', { 'aria-hidden': 'true' }), pop.firstChild);
-      scrim = U.el('div.sf-cm-scrim', { 'aria-hidden': 'true' });
-      U.layer().appendChild(scrim);
-    }
     K().mount(trigger, align, pop, kind);
-    if (sheet) {
-      pop.style.top = '';
-      pop.style.left = '';
-      /* The scrim goes when the sheet does, however it closes. */
-      var watch = new MutationObserver(function () {
-        if (!pop.parentNode) { watch.disconnect(); if (scrim.parentNode) scrim.parentNode.removeChild(scrim); }
-      });
-      watch.observe(pop.parentNode, { childList: true });
-    }
     K().focusFirst(pop);
     return pop;
   }

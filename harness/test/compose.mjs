@@ -437,18 +437,41 @@ const TESTS = [
     ok(where, 'inside the panel that holds Compose Manager\'s list');
   }),
 
-  t('compose: on a phone the stack menu rises from the bottom over a scrim', async () => {
+  t('compose: on a phone the stack and container menus open as on the Docker tab', async () => {
     await fresh('plus', '', 390);
-    await page.click(`${stackRow('immich')} .sf-folder-icon`);
-    await page.waitForSelector('.sf-cm-sheet');
+    const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+    const card = (sel) => page.$eval(sel, (n) => {
+      const r = n.getBoundingClientRect();
+      return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), top: Math.round(r.top), screen: innerWidth };
+    });
+    const close = async (sel) => {
+      await page.keyboard.press('Escape');
+      await page.waitForFunction((s) => !document.querySelector(s), { timeout: 3000 }, sel);
+    };
+
+    await tap('#sf-root .sf-row-ct .sf-kebab');
+    await page.waitForSelector('.sf-ctm');
+    const docker = await card('.sf-ctm');
+    await close('.sf-ctm');
+
+    await page.click(`${stackRow('paperless')} .sf-chevron`);
     await settle();
-    const box = await page.$eval('.sf-cm-sheet', (n) => { const r = n.getBoundingClientRect(); return { bottom: Math.round(r.bottom), width: Math.round(r.width) }; });
-    ok(box.bottom === 1000 && box.width === 390, 'a sheet: ' + JSON.stringify(box));
-    ok(await count('.sf-cm-scrim') === 1, 'the scrim');
-    await shot('07-phone');
-    await page.mouse.click(200, 40);
-    await settle();
-    ok(await count('.sf-cm-sheet') === 0 && await count('.sf-cm-scrim') === 0, 'a tap on the scrim closes both');
+    for (const sel of [`${stackRow('immich')} .sf-strip-btn`, '#sfc-root .sf-row-ct[data-container="paperless-webserver-1"] .sf-kebab']) {
+      await tap(sel);
+      await page.waitForSelector('.sf-cm-pop.sf-ctm');
+      const box = await card('.sf-cm-pop');
+      ok(box.width === docker.width, `${sel}: the Docker tab's card, ${box.width} wide against ${docker.width}`);
+      ok(box.left >= 8 && box.right <= box.screen - 8, `${sel}: on the screen, ${box.left}-${box.right} of ${box.screen}`);
+      if (sel.includes('kebab')) { await settle(); await shot('07-phone'); }
+      await close('.sf-cm-pop');
+    }
+
+    await tap(`${stackRow('immich')} .sf-folder-icon`);
+    await page.waitForSelector('.sf-cm-pop.sf-fm');
+    const stack = await card('.sf-cm-pop');
+    ok(stack.left >= 8 && stack.right <= stack.screen - 8, `the stack menu on the screen, ${stack.left}-${stack.right} of ${stack.screen}`);
+    ok(await count('.sf-cm-scrim, .sf-cm-sheet, .sf-sheet-grab') === 0, 'no sheet and no scrim');
+    await close('.sf-cm-pop');
   }),
 
   t('compose: Compose Manager\'s own page draws the tab with what it needs', async () => {
