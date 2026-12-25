@@ -7,8 +7,8 @@
 <!ENTITY plugdir   "/usr/local/emhttp/plugins/&name;">
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version   "2026.12.25">
-<!ENTITY md5       "d6ed3ee8705acb57b96ddaf6fece1f6e">
+<!ENTITY version   "2026.12.25a">
+<!ENTITY md5       "bd38180381bacf8b8d9edec62ae23269">
 ]>
 
 <PLUGIN name="&name;"
@@ -21,6 +21,10 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.25a
+- On a phone, the Compose tab's stack and container menus open beside
+  the icon, as on the Docker tab, instead of from the bottom of the screen.
+
 ###2026.12.25
 - The Compose tab in the same style, with Compose Manager Plus or Compose
   Manager installed: each stack is a folder of its containers, with Up,

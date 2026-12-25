@@ -57,6 +57,9 @@
   </Overview>
 
   <Changes>
+### 2026.12.25a
+- On a phone, the Compose tab's menus open as on the Docker tab.
+
 ### 2026.12.25
 - The Compose tab in the same style: stacks as folders, with their commands, an editor and schedules.
 - Drag stacks into Compose Manager Plus's start order; containers it hides stay off the Docker tab.
