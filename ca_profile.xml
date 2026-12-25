@@ -42,6 +42,11 @@ schedule runs in its start order, and any container in it can keep its own
 instead. Cron runs the schedules, so they work with the page closed, and a
 run that fails leaves a warning in Unraid's notifications.
 
+With Compose Manager Plus or Compose Manager installed, the Compose tab is
+drawn the same way: each stack is a folder of its containers, with its
+commands, progress per container, a stack editor and schedules like a
+folder's. Compose Manager still runs every command.
+
 Folder icons can be searched and downloaded from [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0) and [selfh.st/icons](https://selfh.st/icons/) (CC BY 4.0); no artwork is bundled with the plugin.
 
 **Simple Containers** redraws the Add Container and Update Container page in

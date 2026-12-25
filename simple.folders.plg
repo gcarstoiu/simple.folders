@@ -7,8 +7,8 @@
 <!ENTITY plugdir   "/usr/local/emhttp/plugins/&name;">
 <!ENTITY cfgdir    "/boot/config/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version   "2026.12.07d">
-<!ENTITY md5       "ab57613f8db25778730e4b959b26aa6f">
+<!ENTITY version   "2026.12.25">
+<!ENTITY md5       "d6ed3ee8705acb57b96ddaf6fece1f6e">
 ]>
 
 <PLUGIN name="&name;"
@@ -21,6 +21,22 @@
         support="https://github.com/&github;/issues">
 
 <CHANGES>
+###2026.12.25
+- The Compose tab in the same style, with Compose Manager Plus or Compose
+  Manager installed: each stack is a folder of its containers, with Up,
+  Stop, Restart, Update, Logs and Down from its menu.
+- Stack editor: the compose file, .env, name, description, icon, WebUI, and
+  each service's icon, WebUI and shell. New stack and Delete stack.
+- Stack schedules: restart, off hours and auto-update, as for folders. When
+  Compose Manager Plus also updates the stack, the schedule offers to switch
+  that off.
+- Drag stacks into the order Compose Manager Plus starts them in.
+- Containers that Compose Manager Plus hides from the Docker tab no longer
+  show there.
+- Classic view and the columns are set for each tab on its own.
+- Fix: auto-update on a Compose container did nothing; it now updates its
+  stack.
+
 ###2026.12.07d
 - Fix: in 2026.12.07c the Docker page did not start and fell back to
   Unraid's own view after a few seconds.

@@ -25,11 +25,12 @@
   <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/docs/screenshot-details.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/docs/screenshot-columns.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/docs/screenshot-schedule.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/gcarstoiu/simple.folders/main/docs/screenshot-compose.png</Screenshot>
 
   <Category>Tools:Utilities Productivity:</Category>
   <MinVer>7.2.0</MinVer>
 
-  <ExtraSearchTerms>docker folders folder group grouping organise organize container tidy collapse fold start order autostart bulk schedule restart off hours auto-update cron</ExtraSearchTerms>
+  <ExtraSearchTerms>docker folders folder group grouping organise organize container tidy collapse fold start order autostart bulk schedule restart off hours auto-update cron compose stack stacks docker-compose compose.manager</ExtraSearchTerms>
 
   <Overview>
     Adds folders to the Unraid Docker page.
@@ -50,10 +51,17 @@
 
     Any container, or a whole folder, can also run on a schedule, set from its menu: restart on the days you pick, stop for some hours every day and start again, or update itself on the days and at the time you pick. A folder's schedule runs in its start order, and any container in it can keep its own instead. Cron runs the schedules, so they work with the page closed, and a run that fails leaves a warning in Unraid's notifications.
 
+    With Compose Manager Plus or Compose Manager installed, the Compose tab is drawn the same way: each stack is a folder of its containers, with Up, Stop, Restart, Update, Logs and Down from its menu and progress shown per container. A stack editor covers the compose file, .env and each service's icon and WebUI; stacks take schedules like folders, and dragging sets the order Compose Manager Plus starts them in. Compose Manager still runs every command.
+
     Folder definitions and schedules are stored on the flash drive and survive reboots. No core Unraid file is modified.
   </Overview>
 
   <Changes>
+### 2026.12.25
+- The Compose tab in the same style: stacks as folders, with their commands, an editor and schedules.
+- Drag stacks into Compose Manager Plus's start order; containers it hides stay off the Docker tab.
+- Fix: auto-update on a Compose container now updates its stack.
+
 ### 2026.12.07d
 - Fix: in 2026.12.07c the Docker page fell back to Unraid's own view.
 
