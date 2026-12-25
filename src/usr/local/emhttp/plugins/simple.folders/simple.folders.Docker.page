@@ -142,4 +142,8 @@ window.SimpleFolders.config = {
 foreach (['util','api','store','dnd','render','menus','dialog','jobs','actions','editor','schedule','app'] as $dfJs):
 ?>
 <script defer src="<?=autov("$dfBase/javascript/$dfJs.js")?>"></script>
-<?PHP endforeach; ?>
+<?PHP endforeach;
+/* The Compose tab's page, further down this one, need not load them again
+ * (include/ComposePage.php). */
+$GLOBALS['sfSharedLoaded'] = true;
+?>

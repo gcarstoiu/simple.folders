@@ -12,6 +12,10 @@ how it last exited, its version, network and address — in columns you can hide
 and reorder. Any container, or a whole folder at once, can restart on the days
 you pick, stop for a few hours every day, or update itself when you choose.
 
+With Compose Manager installed, its Compose tab gets the same treatment: each
+stack is a folder of its containers, with its commands, schedules, start order
+and an editor for its files.
+
 Supports **Unraid 7.2 – 7.4**.
 
 ![Folders on the Docker page, folded, with the containers that are in no folder below them](docs/screenshot-folded.png)
@@ -71,6 +75,17 @@ Supports **Unraid 7.2 – 7.4**.
   start/stop/pause/resume everything, check for and apply updates, container
   size. Stop and Pause confirm first.
 - **Classic view.** One switch puts Unraid's standard table back, untouched.
+- **The Compose tab.** With Compose Manager installed — Compose Manager Plus
+  or the original — each stack is drawn as a folder: its icon and colour, an
+  icon strip of its containers, a status bar, and its containers unfolding
+  under it. Its menu brings it up, stops, restarts, updates (pull, then bring
+  up what changed) or takes it down, with one line per container in the
+  progress panel and Compose's own output under Show log. Stacks get the same
+  schedules as folders. With Plus, dragging a stack sets the order Plus
+  starts them in and its update check shows. Edit stack changes the compose
+  file, its `.env` and each service's icon, WebUI and shell; New stack and
+  Delete stack are there too. Compose projects started some other way are
+  listed read-only. Classic view and the columns are set per tab.
 
 ![Every folder unfolded, showing its containers in start order with their status, version, schedule and network](docs/screenshot-expanded.png)
 
@@ -79,6 +94,8 @@ Supports **Unraid 7.2 – 7.4**.
 ![The Columns list, where columns are hidden and put in order](docs/screenshot-columns.png)
 
 ![A container's schedule: restart on Monday and Thursday at 04:00, off hours switched off, and auto-update every day at 03:00](docs/screenshot-schedule.png)
+
+![The Compose tab: four stacks in their start order with their containers' icons, one unfolded, and two Compose projects outside Compose Manager](docs/screenshot-compose.png)
 
 Editing or deleting a folder **never** stops, removes or recreates a
 container. Deleting one only removes the grouping; its containers keep running
@@ -148,6 +165,32 @@ order, starts in start order with its start delay. A container it covers runs
 on the folder's schedule only; its own is kept, and counts again once it is
 switched off there.
 
+### The Compose tab
+
+A second page, `simple.folders.Compose.page` (`Docker:2`, sorting just after
+Compose Manager's own), hides Compose Manager's list the same way and draws
+the stacks; `simple.folders.ComposeHeader.page` does the same on Compose
+Manager's own page when it is set to show in the header menu. Both share
+`include/ComposePage.php`.
+
+Compose Manager stays installed and does the work. Its stacks are read from
+its projects folder (`include/lib/Compose.php`) rather than through its PHP
+classes, whose constructors write files. What runs, and where:
+
+| What | Compose Manager Plus | The original |
+|---|---|---|
+| Up, Stop, Update, Down (Restart is Stop, then Up) | `include/ComposeUtil.php`, followed through `Exec.php getTerminalOutput` | its `scripts/compose.sh`, started by `include/Compose.php` with the arguments its page would use |
+| files, name, description, autostart, delete, new stack | `include/Exec.php` | `php/exec.php` |
+| icon and WebUI | `setStackSettings`, sent back whole | kept in `stacks.json` |
+| start order | `saveStackOrder` (`stack-order.json`) | kept in `stacks.json`; it starts every stack at once |
+| update check | `checkStackUpdates`, results read from `update-status.json` | — |
+| its own auto-update | read from `autoupdate.json`, switched off whole-file through `AutoUpdate.php` | — |
+| a stack's schedule | `docker compose` with the files and project `scripts/compose_args.php` resolves, under Plus's per-project lock | `docker compose` with the files its `compose.sh` would use |
+
+Plus runs a command "in the background" only with an Unraid notification
+after it, so the page uses its other mode, which starts the command on its
+own and lets its output be read back.
+
 ### Where things live
 
 | Path | What |
@@ -155,7 +198,8 @@ switched off there.
 | `/boot/config/plugins/simple.folders/folders.json` | folder definitions (flash, survives reboots) |
 | `/boot/config/plugins/simple.folders/icons/` | downloaded folder icons |
 | `/boot/config/plugins/simple.folders/columns.json` | which columns show, and their order |
-| `/boot/config/plugins/simple.folders/schedules.json` | container and folder schedules |
+| `/boot/config/plugins/simple.folders/schedules.json` | container, folder and stack schedules |
+| `/boot/config/plugins/simple.folders/stacks.json` | stacks' colours and icons; with the original, their WebUI and list order |
 | `/boot/config/plugins/simple.folders/schedules.cron` | their cron lines, written from `schedules.json` |
 | `/usr/local/emhttp/plugins/simple.folders/` | the plugin itself (RAM; rebuilt each boot) |
 | browser `localStorage` | which folders *you* have open, and Classic view |
@@ -194,6 +238,12 @@ Useful URLs: `?theme=white｜black｜azure｜gray`, `?folded=all`,
 `?compose=1` (add a Compose Manager section), `?tabbed=1` (Unraid's tabbed
 page view), `/_reset` (wipe state).
 
+`?cm=plus` or `?cm=orig` switches on a stand-in Compose Manager — Plus or the
+original — with made-up stacks, until `/_reset`: its endpoints, files and
+commands, which take time, print what `docker compose` prints and change the
+fake containers (`harness/mock/cm.php`). `?header=1` then shows Compose
+Manager's own page instead of the Docker tab.
+
 ### Tests
 
 ```bash
@@ -205,9 +255,12 @@ python3 tools/contrast.py      # WCAG check on both token sets
 
 `run.sh` first runs `harness/test/schedules.php` (the schedules' storage,
 cron lines and jobs, then `scripts/schedule.php` itself against the harness'
-containers), then walks `design/DESIGN_SPEC.md` §15's acceptance checklist
-with real clicks and keystrokes, driving a headless Chrome over CDP, and
-writes a screenshot per state to `harness/test/shots/`.
+containers) and `harness/test/compose.php` (reading Compose Manager's stacks,
+and the commands a stack's schedule runs), then walks `design/DESIGN_SPEC.md`
+§15's acceptance checklist with real clicks and keystrokes, driving a
+headless Chrome over CDP, then the Compose tab's tests (`compose.mjs`) against
+the stand-in Compose Manager, and writes a screenshot per state to
+`harness/test/shots/`.
 `node harness/test/shoot.mjs`, against the same harness and Chrome, rewrites
 the screenshots in `docs/`.
 
@@ -288,6 +341,21 @@ folder owns. `Order.php` writes the display order alone.
 `auto_prepend_file`). jQuery's `$.post` is patched to add the token; `fetch`
 is not, so `api.js` sends `X-CSRF-Token`. The harness reproduces this, which
 is the point — otherwise code passes locally and 403s on hardware.
+
+**Compose Manager Plus deletes what it is not sent.** `setStackSettings`
+removes the icon, WebUI, default profile and the wait and build settings
+when they are missing from the request, and `AutoUpdate.php saveConfig`
+keeps only the stacks in the map it is sent. Read first, change one value,
+send it all back.
+
+**The original's Compose section never closes its button row's `<span>`.**
+Everything after it on the page, the Compose tab included, ends up inside
+that span: hide its button, never the row.
+
+**The project name is not the folder name with the original.** It runs a
+stack as its `name` file, lowercased with `.`, space and `-` made `_`; Plus
+runs it as the folder (or a name it pinned in `project_name`). Containers are
+matched to stacks by that, through their `com.docker.compose.project` label.
 
 **Apply behaviour to both container sources.** `sf_containers()` returns
 early for the harness fixture reader. Logic added after that early return is

@@ -108,6 +108,24 @@ define('SF_ICON_SOURCES', [
   ],
 ]);
 
+/* A stand-in Compose Manager, for the Compose tab: ?cm=plus (Compose
+ * Manager Plus) or ?cm=orig (the original) on the page sets a cookie that
+ * every later request reads; /_reset clears it. Off by default, so the
+ * Docker tab's harness and tests are as they were. On the command line,
+ * HARNESS_CM does the same. Its files live in state/cm (mock/cm.php). */
+$cm = $_COOKIE['harness_cm'] ?? (getenv('HARNESS_CM') ?: '');
+define('HARNESS_CM', in_array($cm, ['plus', 'orig'], true) ? $cm : '');
+define('SF_CM_DIR',      $harness.'/mock/plugins/compose.manager-'.(HARNESS_CM ?: 'none'));
+define('SF_CM_CFG_DIR',  $harness.'/state/cm');
+define('SF_CM_PLG',      $harness.'/mock/plugins/compose.manager-'.(HARNESS_CM ?: 'none').'.plg');
+define('SF_CM_LOCK_DIR', $harness.'/state/cm-locks');
+define('SF_EMHTTP_VAR',  $harness.'/mock/var.ini');
+define('SF_HOST',        '10.0.0.10');
+if (HARNESS_CM !== '') {
+  require_once $harness.'/mock/cm.php';
+  cm_seed();
+}
+
 /* Seed the folder store from the fixtures on first run so the page opens
  * looking like design/screenshots/01-overview.png. */
 if (!is_file(SF_CONFIG_DIR.'/folders.json')) {

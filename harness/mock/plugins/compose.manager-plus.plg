@@ -1,0 +1,7 @@
+<?xml version='1.0' standalone='yes'?>
+<!DOCTYPE PLUGIN [
+<!ENTITY name "compose.manager">
+<!ENTITY author "mstrhakr">
+<!ENTITY version     "2026.12.04">
+]>
+<!-- harness stand-in: only the version is read -->

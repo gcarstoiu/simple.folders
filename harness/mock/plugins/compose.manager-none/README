@@ -1,0 +1,2 @@
+The harness without a Compose Manager: lib/Compose.php finds neither
+include/Exec.php nor php/exec.php here.

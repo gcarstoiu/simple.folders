@@ -62,7 +62,7 @@ check('version 1\'s auto-update, a plain true, is every day at 03:00', function 
     'plex' => ['restart' => ['days' => [1, 4], 'time' => '04:00'], 'update' => true]]]));
   same(sf_schedules_load(), ['containers' => ['plex' => [
     'restart' => ['days' => [1, 4], 'time' => '04:00'],
-    'update'  => ['days' => $DAILY, 'time' => '03:00']]], 'folders' => []]);
+    'update'  => ['days' => $DAILY, 'time' => '03:00']]], 'folders' => [], 'stacks' => []]);
 });
 
 check('nothing on is no schedule, and no day picked is no restart or update', function () {
@@ -144,12 +144,13 @@ check('saving writes the schedules and the cron file; nothing left removes it', 
   same(sf_schedules_save(['containers' => ['plex' => ['update' => true]], 'folders' => ['f-ai' => ['restart' => ['days' => [7], 'time' => '04:30']]]]), true);
   same(sf_schedules_load(), [
     'containers' => ['plex' => ['update' => ['days' => $DAILY, 'time' => '03:00']]],
-    'folders'    => ['f-ai' => ['restart' => ['days' => [7], 'time' => '04:30'], 'skip' => []]]]);
+    'folders'    => ['f-ai' => ['restart' => ['days' => [7], 'time' => '04:30'], 'skip' => []]],
+    'stacks'     => []]);
   same(json_decode(file_get_contents(SF_SCHEDULES), true)['version'], 2, 'stored as version 2');
   same(is_file(SF_SCHEDULES_CRON), true, 'cron file after a save');
   same(sf_schedules_save(['containers' => [], 'folders' => []]), true);
   same(is_file(SF_SCHEDULES_CRON), false, 'cron file with nothing scheduled');
-  same(json_decode(file_get_contents(SF_SCHEDULES), true), ['version' => 2, 'containers' => [], 'folders' => []]);
+  same(json_decode(file_get_contents(SF_SCHEDULES), true), ['version' => 2, 'containers' => [], 'folders' => [], 'stacks' => []]);
 });
 
 check('a job acts on what the container is doing', function () {
@@ -366,12 +367,144 @@ check('one notification for an update run, however many containers failed in it'
   same($f->notes, [['2 containers did not update at 02:45', 'plex: missing after its update. radarr: its new version did not install.']]);
 });
 
+/* ------------------------------------------------------------------
+ * Compose stacks
+ * ---------------------------------------------------------------- */
+
+/* The fake server again, with stacks and a fake Compose: an action on a
+ * stack changes its containers' states, an update changes the ids of
+ * those named in $newer. */
+function fakeStacks(array $cts, array $stacks, array $fail = [], array $newer = []): object {
+  $f = fake($cts);
+  $f->stacks = $stacks;
+  $f->io['stacks'] = function () use ($f) { return $f->stacks; };
+  $f->io['compose'] = function ($key, $action, $services) use ($f, $fail, $newer) {
+    $f->calls[] = "compose $key $action".($services ? ' '.implode(',', $services) : '');
+    if (in_array("$key:$action", $fail, true)) return ['ok' => false, 'output' => "pulling\nError: simulated failure"];
+    $st = $f->stacks[$key];
+    foreach ($st['containers'] as $n) {
+      if ($services && !in_array($st['services'][$n], $services, true)) continue;
+      $state = $f->cts[$n]['state'];
+      if ($action === 'stop' && $state !== 'stopped') $f->cts[$n]['state'] = 'stopped';
+      if (($action === 'start' || $action === 'up') && $state === 'stopped') $f->cts[$n]['state'] = 'running';
+      if ($action === 'up' && in_array($n, $newer, true)) $f->cts[$n]['id'] .= '-new';
+    }
+    return ['ok' => true, 'output' => ''];
+  };
+  return $f;
+}
+
+$PAPERLESS = ['paperless' => ['name' => 'paperless', 'containers' => ['broker', 'db', 'webserver'],
+              'services' => ['broker' => 'broker', 'db' => 'db', 'webserver' => 'webserver']]];
+
+check('a stack is stored by its folder\'s name, with the containers it skips', function () use ($DAILY) {
+  same(sf_stack_schedules_clean([
+    'paperless' => ['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => ['webserver']],
+    'my stack'  => ['update' => true],
+    '../etc'    => ['update' => true],
+    'empty'     => ['skip' => ['x']],
+  ]), [
+    'my stack'  => ['update' => ['days' => $DAILY, 'time' => '03:00'], 'skip' => []],
+    'paperless' => ['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => ['webserver']],
+  ]);
+});
+
+check('cron lines: a stack\'s restart and off hours, and its auto-update in the line for its time', function () use ($CMD) {
+  same(sf_schedules_cron_text(['containers' => [], 'folders' => [], 'stacks' => [
+    'paperless' => ['restart' => ['days' => [1, 4], 'time' => '04:00'], 'off' => ['stop' => '01:00', 'start' => '07:00'],
+                    'update' => ['days' => [7], 'time' => '03:00'], 'skip' => []],
+  ]]),
+    "# Generated Simple Folders container schedules:\n".
+    "0 4 * * 1,4 $CMD 'stack-restart' 'paperless' > /dev/null 2>&1\n".
+    "0 1 * * * $CMD 'stack-stop' 'paperless' > /dev/null 2>&1\n".
+    "0 7 * * * $CMD 'stack-start' 'paperless' > /dev/null 2>&1\n".
+    "0 3 * * 0 $CMD 'update' '03:00' > /dev/null 2>&1\n");
+});
+
+check('a stack\'s off hours stop and start it through Compose; one it skips is left alone', function () use ($PAPERLESS) {
+  $cts = ['broker' => ['id' => 'a', 'state' => 'running'], 'db' => ['id' => 'b', 'state' => 'running'], 'webserver' => ['id' => 'c', 'state' => 'running']];
+  $all = ['containers' => [], 'folders' => [], 'stacks' => ['paperless' => ['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => []]]];
+  $f = fakeStacks($cts, $PAPERLESS);
+  same(sf_schedule_run('stack-stop', 'paperless', $all, $f->io),
+       ['paperless: broker stopped for its off hours', 'paperless: db stopped for its off hours', 'paperless: webserver stopped for its off hours']);
+  same(sf_schedule_run('stack-start', 'paperless', $all, $f->io)[0], 'paperless: broker started after its off hours');
+  same(sf_schedule_run('stack-start', 'paperless', $all, $f->io), ['paperless: already running']);
+  same($f->calls, ['compose paperless stop', 'compose paperless start'], 'the whole stack, so no services named');
+
+  $all['stacks']['paperless']['skip'] = ['webserver'];
+  $f = fakeStacks($cts, $PAPERLESS);
+  sf_schedule_run('stack-stop', 'paperless', $all, $f->io);
+  same($f->calls, ['compose paperless stop broker,db']);
+  same($f->cts['webserver']['state'], 'running', 'skipped, so still running');
+  same($f->notes, []);
+});
+
+check('a container\'s own job is set aside while its stack\'s schedule covers it', function () use ($PAPERLESS) {
+  $cts = ['broker' => ['id' => 'a', 'state' => 'running'], 'db' => ['id' => 'b', 'state' => 'running'], 'webserver' => ['id' => 'c', 'state' => 'running']];
+  $all = ['containers' => ['db' => ['restart' => ['days' => [1], 'time' => '04:00']], 'webserver' => ['restart' => ['days' => [1], 'time' => '04:00']]],
+          'folders' => [], 'stacks' => ['paperless' => ['restart' => ['days' => [7], 'time' => '04:00'], 'skip' => ['webserver']]]];
+  $f = fakeStacks($cts, $PAPERLESS);
+  same(sf_schedule_run('restart', 'db', $all, $f->io), ["restart db: set aside, the stack paperless's schedule covers it"]);
+  same(sf_schedule_run('restart', 'webserver', $all, $f->io), ['webserver restarted']);
+});
+
+check('a stack that does not stop sends one notification with what Compose said', function () use ($PAPERLESS) {
+  $cts = ['broker' => ['id' => 'a', 'state' => 'running'], 'db' => ['id' => 'b', 'state' => 'running'], 'webserver' => ['id' => 'c', 'state' => 'running']];
+  $all = ['containers' => [], 'folders' => [], 'stacks' => ['paperless' => ['off' => ['stop' => '01:00', 'start' => '07:00'], 'skip' => []]]];
+  $f = fakeStacks($cts, $PAPERLESS, ['paperless:stop']);
+  sf_schedule_run('stack-stop', 'paperless', $all, $f->io);
+  same($f->notes, [['3 containers in paperless did not stop for their off hours at 01:00',
+    'broker: Docker reports it as running. db: Docker reports it as running. webserver: Docker reports it as running. Compose said: pulling Error: simulated failure']]);
+  same(sf_schedule_run('stack-stop', 'gone', ['containers' => [], 'folders' => [], 'stacks' => ['gone' => $all['stacks']['paperless']]], $f->io),
+       ['stack-stop gone: no such stack, skipped']);
+});
+
+check('a stack\'s auto-update pulls, then brings up only what was running', function () use ($PAPERLESS, $DAILY) {
+  $cts = ['broker' => ['id' => 'a', 'state' => 'running'], 'db' => ['id' => 'b', 'state' => 'running'], 'webserver' => ['id' => 'c', 'state' => 'running']];
+  $all = ['containers' => [], 'folders' => [], 'stacks' => ['paperless' => ['update' => ['days' => $DAILY, 'time' => '03:00'], 'skip' => []]]];
+  $f = fakeStacks($cts, $PAPERLESS, [], ['webserver']);
+  same(sf_schedule_run('update', '03:00', $all, $f->io), ['auto-update: paperless: webserver updated']);
+  same($f->calls, ['compose paperless pull', 'compose paperless up'], 'no Unraid check: nothing but the stack is due');
+
+  $cts['db']['state'] = 'stopped';
+  $f = fakeStacks($cts, $PAPERLESS);
+  same(sf_schedule_run('update', '03:00', $all, $f->io), ['auto-update: paperless: up to date']);
+  same($f->calls, ['compose paperless pull', 'compose paperless up broker,webserver'], 'db was stopped, so it stays stopped');
+  same($f->cts['db']['state'], 'stopped');
+
+  $f = fakeStacks($cts, $PAPERLESS, ['paperless:pull']);
+  sf_schedule_run('update', '03:00', $all, $f->io);
+  same($f->calls, ['compose paperless pull'], 'nothing is brought up after a failed pull');
+  same($f->notes, [['paperless did not update at 03:00', 'Compose said: pulling Error: simulated failure']]);
+});
+
+check('a Compose container\'s own auto-update goes with its stack, for its service', function () use ($PAPERLESS, $DAILY) {
+  $cts = ['broker' => ['id' => 'a', 'state' => 'running'], 'db' => ['id' => 'b', 'state' => 'running'],
+          'webserver' => ['id' => 'c', 'state' => 'running'], 'plex' => ['id' => 'd', 'state' => 'running', 'update' => 1]];
+  $at3 = ['days' => $DAILY, 'time' => '03:00'];
+  $all = ['containers' => ['webserver' => ['update' => $at3], 'plex' => ['update' => $at3]], 'folders' => [], 'stacks' => []];
+  $f = fakeStacks($cts, $PAPERLESS, [], ['webserver']);
+  same(sf_schedule_run('update', '03:00', $all, $f->io), ['auto-update: paperless: webserver updated', 'auto-update: plex updated']);
+  same($f->calls, ['compose paperless pull webserver', 'compose paperless up webserver', 'check', 'update plex']);
+});
+
 check('a saved column layout gets the Schedule column after Version', function () {
   same(sf_columns_clean(['status', 'version', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart'], ['cport'])['order'],
        ['status', 'version', 'schedule', 'network', 'cport', 'lan', 'cpu', 'memory', 'autostart']);
   same(sf_columns_clean(['cpu', 'memory', 'status', 'network', 'version'], [])['order'],
        ['cpu', 'memory', 'autostart', 'status', 'network', 'cport', 'lan', 'version', 'schedule']);
   same(sf_columns_clean([], [])['order'], SF_COLUMN_KEYS);
+});
+
+check('the Compose tab keeps its own column layout beside the Docker tab\'s', function () {
+  same(sf_columns_clean(['cport', 'cpu', 'status'], ['lan', 'cpu'], 'compose'),
+       ['order' => ['cpu', 'memory', 'autostart', 'status', 'version', 'schedule', 'network'], 'hidden' => ['cpu']]);
+  same(sf_columns_save(['order' => SF_COLUMN_KEYS, 'hidden' => ['lan']]), true);
+  same(sf_columns_save(['order' => SF_COMPOSE_COLUMN_KEYS, 'hidden' => ['network']], 'compose'), true);
+  same(sf_columns_load()['hidden'], ['lan'], 'the Docker tab\'s, kept');
+  same(sf_columns_load('compose')['hidden'], ['network']);
+  same(sf_columns_save(['order' => SF_COLUMN_KEYS, 'hidden' => []]), true);
+  same(sf_columns_load('compose')['hidden'], ['network'], 'the Compose tab\'s, kept');
 });
 
 /* ------------------------------------------------------------------

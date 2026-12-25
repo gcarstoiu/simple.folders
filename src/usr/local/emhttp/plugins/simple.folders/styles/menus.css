@@ -464,6 +464,36 @@
 }
 .sf-root .sf-panel-close:hover { background: var(--sf-bg-hover-ghost); }
 
+/* A Compose command's own output, under "Show log". */
+.sf-root .sf-panel-logwrap {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 0 14px 12px;
+  border-top: 1px solid var(--sf-border-popover);
+}
+.sf-root .sf-panel-logbtn {
+  display: flex; align-items: center;
+  height: 34px; padding: 0 2px;
+  font-size: var(--sf-fs-caption); font-weight: 500;
+  color: var(--sf-text-secondary);
+}
+.sf-root .sf-panel-logbtn:hover { color: var(--sf-text); }
+.sf-root .sf-panel-log {
+  max-height: 240px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--sf-border-row);
+  border-radius: 8px;
+  background: var(--sf-bg-input);
+  color: var(--sf-text-secondary);
+  font-family: var(--sf-font-mono);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: pre;
+}
+.sf-root .sf-panel-log[hidden] { display: none; }
+.sf-root .sf-panel-list { flex: 0 1 auto; }
+
 @media (prefers-reduced-motion: reduce) {
   .sf-root .sf-menu,
 .sf-root .sf-toast,

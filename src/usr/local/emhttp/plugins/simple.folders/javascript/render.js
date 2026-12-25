@@ -730,6 +730,45 @@
     return cell;
   }
 
+  /* The cell builders, for the Compose tab's table (compose-render.js), so
+   * a container row reads the same on both tabs. */
+  R.kit = {
+    statusCell: function (ct, status, detail) {
+      return U.el('div.sf-cell', null, [
+        U.el('div.sf-ct-status', null, [
+          U.el('span.sf-dot.sf-dot-' + status.kind, { 'aria-hidden': 'true' }),
+          U.el('span.sf-status-text.sf-status-' + status.kind, { text: status.label })
+        ]),
+        detail ? U.el('div.sf-sub' + (detail.warn ? '.sf-sub-warn' : ''), {
+          text: detail.text,
+          title: ct.statusText ? 'Docker: ' + ct.statusText : null
+        }) : null
+      ]);
+    },
+    scheduleChips: scheduleChips,
+    networkCell: networkCell,
+    portCell: portCell,
+    switchControl: switchControl,
+    grip: grip,
+    kebab: kebab,
+    notice: notice,
+    sectionLabel: sectionLabel,
+    setCell: setCell,
+    chevron: function (open, label, disabled, onClick) {
+      return U.el('button.sf-chevron', {
+        type: 'button',
+        'aria-expanded': String(open),
+        'aria-label': label,
+        disabled: disabled,
+        onClick: onClick
+      }, [U.el('span.sf-chevron-mark', { 'aria-hidden': 'true' })]);
+    },
+    appendCells: appendCells,
+    widths: function (columns) {
+      return { first: FIRST, name: NAME, last: LAST, gap: GAP, pad: PAD, columns: columns };
+    }
+  };
+
   /* The drag handle. A real button so it is focusable and announced, but it
    * does nothing on click: dragging has no keyboard equivalent, and the same
    * moves are all available from the menus, which is the route that works

@@ -10,8 +10,26 @@
  */
 
 define('HARNESS_ROOT', dirname(__DIR__));
-define('HARNESS_STATE', HARNESS_ROOT.'/state/containers.json');
+
+/* With a stand-in Compose Manager (?cm=plus or ?cm=orig, see prepend.php;
+ * HARNESS_CM on the command line), its stacks' containers join the
+ * fixture's, in a state file of their own so the plain harness and its
+ * tests never see them. */
+if (!defined('HARNESS_CM')) define('HARNESS_CM', in_array(getenv('HARNESS_CM'), ['plus', 'orig'], true) ? getenv('HARNESS_CM') : '');
+define('HARNESS_STATE', HARNESS_ROOT.'/state/'.(HARNESS_CM !== '' ? 'containers-cm.json' : 'containers.json'));
 define('HARNESS_FIXTURES', HARNESS_ROOT.'/fixtures/containers.json');
+define('HARNESS_CM_FIXTURES', HARNESS_ROOT.'/fixtures/compose/containers.json');
+
+/* The fixture as read by the container source: with Compose Manager, its
+ * containers and their Docker details added. */
+function harness_fixture(): array {
+  $f = (array)json_decode((string)file_get_contents(HARNESS_FIXTURES), true);
+  if (HARNESS_CM === '') return $f;
+  $c = (array)json_decode((string)file_get_contents(HARNESS_CM_FIXTURES), true);
+  $f['containers'] = array_merge($f['containers'] ?? [], $c['containers'] ?? []);
+  $f['docker'] = array_merge((array)($f['docker'] ?? []), (array)($c['docker'] ?? []));
+  return $f;
+}
 
 /* Artificial latency (seconds) per simulated docker action, so the sequential
  * job engine in the UI is exercised against something that actually takes
@@ -37,7 +55,7 @@ function harness_should_fail(string $name, string $action): bool {
 function harness_load(): array {
   if (!file_exists(HARNESS_STATE)) {
     @mkdir(dirname(HARNESS_STATE), 0755, true);
-    $seed = json_decode(file_get_contents(HARNESS_FIXTURES), true);
+    $seed = harness_fixture();
     harness_save($seed['containers']);
     return $seed['containers'];
   }

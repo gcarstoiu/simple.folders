@@ -6,6 +6,8 @@
  *   /plugins/simple.folders/*            -> src/usr/local/emhttp/plugins/simple.folders/*
  *   /plugins/dynamix.docker.manager/*    -> harness/mock/plugins/dynamix.docker.manager/*
  *   /webGui/*                            -> harness/mock/webGui/*
+ *   /plugins/compose.manager/*           -> harness/mock/plugins/compose.manager-<plus|orig>/*
+ *                                           (?cm=plus or ?cm=orig; see prepend.php)
  *   /sub/<channel>                       -> harness/mock/sub.php   (nchan stand-in)
  *   /_reset                              -> wipe mutable state
  *   /                                    -> harness/mock/index.php (Docker page shell)
@@ -40,6 +42,8 @@ if ($path === '/_reset') {
     @rmdir($dir);
   };
   $wipe($root.'/state');
+  /* Back to the plain harness: no Compose Manager until ?cm= asks again. */
+  setcookie('harness_cm', '', time() - 3600, '/');
   header('Location: /');
   return true;
 }
@@ -47,6 +51,7 @@ if ($path === '/_reset') {
 /* ---- static + php under the mapped prefixes --------------------------- */
 $map = [
   '/plugins/simple.folders'         => $plugin,
+  '/plugins/compose.manager'        => $root.'/mock/plugins/compose.manager-'.(HARNESS_CM ?: 'none'),
   '/plugins/dynamix.docker.manager' => $root.'/mock/plugins/dynamix.docker.manager',
   '/webGui'                         => $root.'/mock/webGui',
 ];

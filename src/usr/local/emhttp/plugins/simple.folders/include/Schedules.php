@@ -8,12 +8,13 @@
  *
  *   POST action=set       container=<name> schedule=<json>
  *   POST action=setFolder folder=<id>      schedule=<json>
- *     -> { ok, schedules{}, folderSchedules{} }
+ *   POST action=setStack  stack=<folder>   schedule=<json>   a Compose stack
+ *     -> { ok, schedules{}, folderSchedules{}, stackSchedules{} }
  *
  *   schedule: { restart: { days: [1..7], time: "HH:MM" } | null,
  *               off:     { stop: "HH:MM", start: "HH:MM" } | null,
  *               update:  { days: [1..7], time: "HH:MM" } | null,
- *               skip:    [container names]      a folder's only }
+ *               skip:    [container names]      a folder's or stack's }
  *
  * A schedule with nothing on removes the entry. Every save rewrites the cron
  * lines (lib/Schedules.php). Saving never starts, stops or restarts
@@ -30,11 +31,12 @@ sf_install_error_handler();
 require_once __DIR__.'/lib/Schedules.php';
 require_once __DIR__.'/lib/Store.php';
 require_once __DIR__.'/lib/Containers.php';
+require_once __DIR__.'/lib/Compose.php';
 
 sf_require_post();
 
 $action = $_POST['action'] ?? '';
-if ($action !== 'set' && $action !== 'setFolder') sf_fail('Unknown action');
+if (!in_array($action, ['set', 'setFolder', 'setStack'], true)) sf_fail('Unknown action');
 
 $raw = json_decode((string)($_POST['schedule'] ?? ''), true);
 if (!is_array($raw)) sf_fail('The schedule is not valid JSON');
@@ -47,10 +49,15 @@ try {
     if (!in_array($key, array_column(sf_containers(), 'name'), true)) sf_fail('No such container: '.$key);
     $map = 'containers';
     $clean = sf_schedule_normalise($raw);
-  } else {
+  } elseif ($action === 'setFolder') {
     $key = (string)($_POST['folder'] ?? '');
     if (sf_find_folder(sf_store_load(), $key) === null) sf_fail('That folder no longer exists');
     $map = 'folders';
+    $clean = sf_schedule_normalise($raw, true);
+  } else {
+    $key = sf_clean_stack_key((string)($_POST['stack'] ?? ''));
+    if (!isset(sf_cm_stacks()[$key])) sf_fail('That stack no longer exists');
+    $map = 'stacks';
     $clean = sf_schedule_normalise($raw, true);
   }
 } catch (InvalidArgumentException $e) {
@@ -62,4 +69,5 @@ if ($clean === null) unset($all[$map][$key]); else $all[$map][$key] = $clean;
 if (!sf_schedules_save($all)) sf_fail('Could not write '.SF_SCHEDULES, 500);
 
 $all = sf_schedules_load();
-sf_ok(['schedules' => (object)$all['containers'], 'folderSchedules' => (object)$all['folders']]);
+sf_ok(['schedules' => (object)$all['containers'], 'folderSchedules' => (object)$all['folders'],
+       'stackSchedules' => (object)$all['stacks']]);

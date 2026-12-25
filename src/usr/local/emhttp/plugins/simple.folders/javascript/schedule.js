@@ -47,14 +47,20 @@
   /* ---------------------------------------------------------------------
    * A container's schedule
    * ------------------------------------------------------------------- */
-  SCH.open = function (ct) {
-    var S = SF.store;
+  /* The Compose tab passes its own store (compose-actions.js): there a
+   * container follows its stack's schedule, not a folder's.
+   *   opts.store    has schedule(name), status(ct), setSchedules()
+   *   opts.follows  the stack whose schedule covers it, or null */
+  SCH.open = function (ct, opts) {
+    opts = opts || {};
+    var S = opts.store || SF.store;
     var draft = draftOf(S.schedule(ct.name));
-    var follows = S.followedFolder(ct.name);
+    var follows = opts.store ? opts.follows : SF.store.followedFolder(ct.name);
+    var what = opts.store ? 'stack' : 'folder';
     var parts = partsOf(draft, {
       restart: 'On the days you pick',
       off: 'Stopped every day for a while',
-      update: 'On the days you pick, at one time'
+      update: opts.store && ct.service ? 'Pulls its image, then brings it up when it changed' : 'On the days you pick, at one time'
     });
 
     var status = S.status(ct);
@@ -66,16 +72,22 @@
         U.el('span', { text: status.label })
       ]),
       before: follows ? U.el('div.sf-sch-note', null, [
-        U.glyph('folder'),
+        U.glyph(what === 'stack' ? 'stack' : 'folder'),
         U.el('div.sf-sch-note-text', null, [
-          U.el('span.sf-sch-note-title', { text: 'Follows the ' + follows.name + ' folder’s schedule' }),
-          U.el('span', { text: 'What is set here is kept but does not run. To run it, switch this container off in the folder’s Schedule…' })
+          U.el('span.sf-sch-note-title', { text: 'Follows the ' + follows.name + ' ' + what + '’s schedule' }),
+          U.el('span', { text: 'What is set here is kept but does not run. To run it, switch this container off in the ' + what + '’s Schedule…' })
         ])
       ]) : null,
       parts: parts,
       draft: draft,
       save: function (schedule) {
         return SF.api.saveSchedule(ct.name, schedule);
+      },
+      onSaved: function (data) {
+        /* Both tabs show it, when both are on the page. */
+        var compose = SF.compose && SF.compose.store;
+        if (compose && compose.state.loaded) compose.setSchedules(data.schedules, data.stackSchedules);
+        if (SF.store.state.loaded) SF.store.setSchedules(data.schedules, data.folderSchedules);
       }
     });
   };
@@ -85,16 +97,58 @@
    * ------------------------------------------------------------------- */
   SCH.openFolder = function (folder) {
     var S = SF.store;
-    var saved = S.folderSchedule(folder.id);
-    var draft = draftOf(saved);
-    var skip = saved ? (saved.skip || []).slice() : [];
+    var tile = U.el('span.sf-sch-ftile', { 'data-color': folder.color || 'slate', 'aria-hidden': 'true' }, [SF.render.folderIcon(folder)]);
     var members = S.members(folder);
+    openGroup({
+      title: folder.name,
+      lead: tile,
+      sub: 'Folder · ' + U.plural(members.length, 'container'),
+      schedule: S.folderSchedule(folder.id),
+      members: members,
+      desc: {
+        restart: 'The whole folder, in its start order',
+        off: folder.reverseStop ? 'Stopped last to first, started first to last' : 'Stopped and started first to last',
+        update: 'Each container with a new version'
+      },
+      head: function (n, total) {
+        return !total ? 'No containers in it yet'
+          : n === total ? (total === 1 ? 'Its container follows it' : 'All ' + total + ' containers follow it')
+          : !n ? (total === 1 ? 'Its container does not follow it' : 'None of its ' + total + ' containers follow it')
+          : n + ' of ' + total + ' containers follow it';
+      },
+      line: function (follows, any, own, ownText) {
+        return follows && any
+          ? (own ? 'Folder schedule; its own is set aside' : 'Folder schedule')
+          : (own ? 'Own schedule: ' + ownText : 'No schedule');
+      },
+      switchLabel: function (ct) { return ct.name + ' follows the folder'; },
+      own: function (ct) { return S.schedule(ct.name); },
+      save: function (schedule) { return SF.api.saveFolderSchedule(folder.id, schedule); },
+      onSaved: function (data) { S.setSchedules(data.schedules, data.folderSchedules); }
+    });
+  };
 
-    var parts = partsOf(draft, {
-      restart: 'The whole folder, in its start order',
-      off: folder.reverseStop ? 'Stopped last to first, started first to last' : 'Stopped and started first to last',
-      update: 'Each container with a new version'
-    }, refresh);
+  /* A group's schedule: a folder's, or a Compose stack's (compose.js). It
+   * runs for the members in order, and lists them, each with a switch: on,
+   * it follows the group and its own schedule is set aside; off, its own
+   * runs instead.
+   *
+   *   o.title, o.lead, o.sub     the dialog's heading
+   *   o.schedule                 the group's schedule, or null
+   *   o.members                  containers, in order
+   *   o.desc                     each part's line
+   *   o.head(n, total)           the members' heading
+   *   o.line(follows, any, own, ownText)   one member's line
+   *   o.switchLabel(ct), o.own(ct)
+   *   o.updateNote               shown under the auto-update's time
+   *   o.save(schedule)           -> promise of the server's answer
+   *   o.onSaved(answer)          puts it in the store */
+  function openGroup(o) {
+    var draft = draftOf(o.schedule);
+    var skip = o.schedule ? (o.schedule.skip || []).slice() : [];
+    var members = o.members;
+
+    var parts = partsOf(draft, o.desc, refresh, o.updateNote);
 
     /* Who follows it. */
     var headTitle = U.el('span.sf-sch-mem-title');
@@ -106,7 +160,7 @@
         type: 'button',
         'data-state': on ? 'on' : 'off',
         'aria-pressed': String(on),
-        'aria-label': ct.name + ' follows the folder',
+        'aria-label': o.switchLabel(ct),
         onClick: function () {
           on = !on;
           track.dataset.state = on ? 'on' : 'off';
@@ -134,26 +188,19 @@
     function refresh() {
       var any = draft.restart && draft.days.length || draft.off || draft.update && draft.udays.length;
       var n = members.length - members.filter(function (ct) { return skip.indexOf(ct.name) !== -1; }).length;
-      var total = members.length;
-      headTitle.textContent = !total ? 'No containers in it yet'
-        : n === total ? (total === 1 ? 'Its container follows it' : 'All ' + total + ' containers follow it')
-        : !n ? (total === 1 ? 'Its container does not follow it' : 'None of its ' + total + ' containers follow it')
-        : n + ' of ' + total + ' containers follow it';
+      headTitle.textContent = o.head(n, members.length);
       rows.forEach(function (r) {
-        var own = S.viewOf(S.schedule(r.ct.name));
+        var own = SF.store.viewOf(o.own(r.ct));
         var ownText = [own.restart, own.off, own.update].filter(Boolean).join(' · ');
-        r.sub.textContent = skip.indexOf(r.ct.name) === -1 && any
-          ? (own.any ? 'Folder schedule; its own is set aside' : 'Folder schedule')
-          : (own.any ? 'Own schedule: ' + ownText : 'No schedule');
+        r.sub.textContent = o.line(skip.indexOf(r.ct.name) === -1, !!any, own.any, ownText);
       });
     }
     refresh();
 
-    var tile = U.el('span.sf-sch-ftile', { 'data-color': folder.color || 'slate', 'aria-hidden': 'true' }, [SF.render.folderIcon(folder)]);
     openDialog({
-      title: folder.name,
-      lead: tile,
-      sub: U.el('div.sf-sch-state', { text: 'Folder · ' + U.plural(members.length, 'container') }),
+      title: o.title,
+      lead: o.lead,
+      sub: U.el('div.sf-sch-state', { text: o.sub }),
       parts: parts,
       after: list,
       draft: draft,
@@ -162,10 +209,12 @@
         schedule.skip = skip.filter(function (name) {
           return members.some(function (ct) { return ct.name === name; });
         });
-        return SF.api.saveFolderSchedule(folder.id, schedule);
-      }
+        return o.save(schedule);
+      },
+      onSaved: o.onSaved
     });
-  };
+  }
+  SCH.openGroup = openGroup;
 
   /* ---------------------------------------------------------------------
    * Shared: the draft, the three parts, the dialog
@@ -188,7 +237,7 @@
   /* The three parts, built once per dialog: their sections, and the time
    * picker they share (one wheel open at a time). onChange runs after a
    * switch or a day changes. */
-  function partsOf(draft, desc, onChange) {
+  function partsOf(draft, desc, onChange, updateNote) {
     var times = timePicker(root.matchMedia ? root.matchMedia(TOUCH).matches : false);
     var changed = onChange || function () {};
 
@@ -211,7 +260,8 @@
     var updateBody = U.el('div.sf-sch-sub', null, [
       dayGroup('Update days', draft.udays, function () { sum(); changed(); }),
       times.group([['Time', 'Update time', draft.utime, function (v) { draft.utime = v; sum(); }]]),
-      summary
+      summary,
+      updateNote || null
     ]);
     sum();
 
@@ -265,7 +315,7 @@
       o.save(schedule)
         .then(function (data) {
           entry.close();
-          SF.store.setSchedules(data.schedules, data.folderSchedules);
+          o.onSaved(data);
         })
         .catch(function (err) {
           save.disabled = false;

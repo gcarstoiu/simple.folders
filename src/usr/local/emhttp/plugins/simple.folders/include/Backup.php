@@ -9,8 +9,8 @@
  *   GET  ?action=export            download folders.json
  *   POST action=import payload=<json>
  *
- * The file holds the folder definitions and the schedules, for containers
- * and for folders. An import replaces every folder definition, and the
+ * The file holds the folder definitions and the schedules, for containers,
+ * folders and Compose stacks. An import replaces every folder definition, and the
  * schedules when the file has them, and NEVER touches a container: nothing is started, stopped,
  * removed or recreated. Containers are referenced by name, so a backup
  * restores onto a rebuilt server as long as the container names match.
@@ -36,6 +36,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     'folders'    => sf_store_load(),
     'schedules'       => (object)$schedules['containers'],
     'folderSchedules' => (object)$schedules['folders'],
+    'stackSchedules'  => (object)$schedules['stacks'],
   ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
   header('Content-Type: application/json');
@@ -96,10 +97,13 @@ if (!sf_store_save($folders)) sf_fail('Could not write to '.SF_FOLDERS, 500);
  * has none for folders. Either way a folder's schedule goes with a folder
  * the import did not bring back. */
 $fromFile = isset($raw['schedules']) && is_array($raw['schedules']);
+$current = sf_schedules_load();
 $schedules = $fromFile
   ? ['containers' => sf_schedules_clean($raw['schedules']),
-     'folders'    => sf_folder_schedules_clean(is_array($raw['folderSchedules'] ?? null) ? $raw['folderSchedules'] : [])]
-  : sf_schedules_load();
+     'folders'    => sf_folder_schedules_clean(is_array($raw['folderSchedules'] ?? null) ? $raw['folderSchedules'] : []),
+     /* A file from before stacks had schedules leaves them as they are. */
+     'stacks'     => is_array($raw['stackSchedules'] ?? null) ? sf_stack_schedules_clean($raw['stackSchedules']) : $current['stacks']]
+  : $current;
 $schedules['folders'] = array_intersect_key($schedules['folders'], array_flip(array_column($folders, 'id')));
 if (!sf_schedules_save($schedules)) sf_fail('Could not write to '.SF_SCHEDULES, 500);
 

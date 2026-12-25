@@ -51,8 +51,15 @@
    * a hang (spec 7.1).
    *
    * step = { name, note, run() }  |  { wait: seconds }
+   *
+   * opts.store and opts.refresh are the view the job acts for: the Docker
+   * tab's (the default) or the Compose tab's. opts.unit names what the
+   * targets are in the summary ("3 stacks started").
    * ------------------------------------------------------------------- */
-  J.run = function (title, targets, steps) {
+  J.run = function (title, targets, steps, opts) {
+    opts = opts || {};
+    var store = opts.store || SF.store;
+    var refresh = opts.refresh || SF.refresh;
     if (current) {
       J.toast('Another job is still running');
       return Promise.resolve(false);
@@ -77,7 +84,7 @@
       }
 
       markRow(step.name, 'active', step.note || 'working');
-      SF.store.setBusy(step.name, step.busyLabel || 'Working…');
+      store.setBusy(step.name, step.busyLabel || 'Working…');
 
       return step.run()
         .then(function () {
@@ -89,25 +96,55 @@
           J.toast(step.name + ': ' + (err.message || 'failed'), 'error');
         })
         .then(function () {
-          SF.store.setBusy(step.name, null);
+          store.setBusy(step.name, null);
           return next();
         });
     }
 
     return next().then(function () {
       current = null;
-      SF.store.clearBusy();
-      return SF.refresh().then(function () {
-        finishPanel(summaryText(title, targets.length, failures), failures);
+      store.clearBusy();
+      return refresh().then(function () {
+        finishPanel(summaryText(title, targets.length, failures, opts.unit), failures);
         return failures === 0;
       });
     });
   };
 
-  function summaryText(title, count, failures) {
+  function summaryText(title, count, failures, unit) {
     if (failures) return failures + ' of ' + count + ' failed';
-    return U.plural(count, 'container') + ' ' + pastTense(title);
+    return U.plural(count, unit || 'container') + ' ' + pastTense(title);
   }
+
+  /* ---------------------------------------------------------------------
+   * A job driven from outside: a Compose command, which Compose Manager
+   * runs and this page follows (compose.js). Same rule - one job at a time
+   * - and the same panel, with the command's own output under "Show log".
+   *
+   *   J.begin(title, rows, { log: true })  ->  handle, or null while busy
+   *   handle.mark(row, 'queued'|'active'|'done'|'failed', note)
+   *   handle.step(done, total)
+   *   handle.log(text)          the whole output so far
+   *   handle.finish(summary, failures)
+   * ------------------------------------------------------------------- */
+  J.begin = function (title, rows, opts) {
+    if (current) { J.toast('Another job is still running'); return null; }
+    opts = opts || {};
+    current = { title: title };
+    openPanel(title, rows, opts.log);
+    var done = false;
+    return {
+      mark: function (row, state, note) { if (!done) { ensureRow(row); markRow(row, state, note); } },
+      step: function (n, total) { if (!done) setProgress(n, total); },
+      log: function (text) { if (!done) setLog(text); },
+      finish: function (summary, failures) {
+        if (done) return;
+        done = true;
+        current = null;
+        finishPanel(summary, failures);
+      }
+    };
+  };
 
   function pastTense(title) {
     var verb = title.split(' ')[0].toLowerCase();
@@ -121,33 +158,62 @@
   /* ---------------------------------------------------------------------
    * Progress panel (spec 7.1)
    * ------------------------------------------------------------------- */
-  function openPanel(title, targets) {
+  function openPanel(title, targets, withLog) {
     closePanel();
     clearTimeout(dismissTimer);
 
     var fill = U.el('div.sf-progress-fill');
     var step = U.el('span.sf-panel-step', { text: 'Step 0 of —' });
     var list = U.el('ul.sf-panel-list');
-    var rows = {};
 
-    targets.forEach(function (name) {
-      var mark = U.el('span.sf-mark.sf-mark-queued', { 'aria-hidden': 'true' });
-      var note = U.el('span.sf-panel-note', { text: 'queued' });
-      var row = U.el('li.sf-panel-row', null, [
-        mark, U.el('span.sf-panel-name', { text: name }), note
-      ]);
-      rows[name] = { row: row, mark: mark, note: note };
-      list.appendChild(row);
-    });
+    /* The command's own output, for when the lines above are not enough.
+     * Open from the start: it is what people used to watch. */
+    var log = null, logBox = null, logToggle = null;
+    if (withLog) {
+      logBox = U.el('pre.sf-panel-log', { tabindex: '0', 'aria-label': 'Command output' });
+      logToggle = U.el('button.sf-panel-logbtn', {
+        type: 'button',
+        'aria-expanded': 'true',
+        onClick: function () {
+          var open = logBox.hidden;
+          logBox.hidden = !open;
+          logToggle.setAttribute('aria-expanded', String(open));
+          logToggle.textContent = open ? 'Hide log' : 'Show log';
+        }
+      }, 'Hide log');
+      log = U.el('div.sf-panel-logwrap', null, [logToggle, logBox]);
+    }
 
     var node = U.el('div.sf-panel', { role: 'status', 'aria-live': 'polite' }, [
       U.el('div.sf-panel-head', null, [U.el('span.sf-panel-title', { text: title }), step]),
       U.el('div.sf-progress', null, [fill]),
-      list
+      list,
+      log
     ]);
 
     U.layer().appendChild(node);
-    panel = { node: node, fill: fill, step: step, rows: rows };
+    panel = { node: node, fill: fill, step: step, list: list, rows: {}, logBox: logBox };
+    targets.forEach(ensureRow);
+  }
+
+  function ensureRow(name) {
+    if (!panel || panel.rows[name]) return;
+    var mark = U.el('span.sf-mark.sf-mark-queued', { 'aria-hidden': 'true' });
+    var note = U.el('span.sf-panel-note', { text: 'queued' });
+    var row = U.el('li.sf-panel-row', null, [
+      mark, U.el('span.sf-panel-name', { text: name }), note
+    ]);
+    panel.rows[name] = { row: row, mark: mark, note: note };
+    panel.list.appendChild(row);
+  }
+
+  /* Follows the end of the output unless the reader has scrolled up. */
+  function setLog(text) {
+    if (!panel || !panel.logBox) return;
+    var box = panel.logBox;
+    var atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 8;
+    if (box.textContent !== text) box.textContent = text;
+    if (atEnd) box.scrollTop = box.scrollHeight;
   }
 
   function setProgress(done, total) {
@@ -176,7 +242,9 @@
       ]),
       U.el('button.sf-panel-close', { type: 'button', onClick: closePanel }, 'Close')
     ]);
-    panel.node.appendChild(foot);
+    /* Above the log, so Close is not pushed out of sight. */
+    var logWrap = panel.node.querySelector('.sf-panel-logwrap');
+    panel.node.insertBefore(foot, logWrap);
 
     /* A job that failed stays up until it is read; a clean one gets out of
      * the way on its own (spec 7.1). */

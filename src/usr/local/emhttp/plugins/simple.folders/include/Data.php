@@ -26,8 +26,17 @@ require_once __DIR__.'/lib/Store.php';
 require_once __DIR__.'/lib/Containers.php';
 require_once __DIR__.'/lib/Columns.php';
 require_once __DIR__.'/lib/Schedules.php';
+require_once __DIR__.'/lib/Compose.php';
 
 $containers = sf_containers();
+
+/* Compose Manager Plus can hide its stacks' containers from the Docker
+ * tab; they are then on the Compose tab only. Its own filter hides the
+ * same ones in Unraid's table. With the original they show on both. */
+if (sf_cm_hides_from_docker()) {
+  $hidden = array_flip(sf_cm_managed_names($containers));
+  $containers = array_values(array_filter($containers, fn($ct) => !isset($hidden[$ct['name']])));
+}
 $schedules  = sf_schedules_load();
 $folders    = sf_store_load();
 $assigned   = sf_resolve_membership($folders, $containers);

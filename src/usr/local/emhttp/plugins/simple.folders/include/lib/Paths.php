@@ -72,6 +72,24 @@ defined('SF_LABEL')      || define('SF_LABEL', 'simple.folders');
 defined('SF_LABEL_LEGACY') || define('SF_LABEL_LEGACY', 'docker.folders');
 defined('SF_CONFIG_DIR_LEGACY') || define('SF_CONFIG_DIR_LEGACY', '/boot/config/plugins/docker.folders');
 
+/* Compose Manager, the original (dcflachs) or Compose Manager Plus
+ * (mstrhakr): both install under the same name. The Compose tab reads its
+ * stacks from disk and runs its commands (lib/Compose.php). */
+defined('SF_CM_DIR')       || define('SF_CM_DIR', '/usr/local/emhttp/plugins/compose.manager');
+defined('SF_CM_CFG_DIR')   || define('SF_CM_CFG_DIR', '/boot/config/plugins/compose.manager');
+defined('SF_CM_PLG')       || define('SF_CM_PLG', '/boot/config/plugins/compose.manager.plg');
+/* Plus's per-project lock, which its compose.sh takes for every command
+ * that changes a stack; a scheduled job takes it too. */
+defined('SF_CM_LOCK_DIR')  || define('SF_CM_LOCK_DIR', '/var/run/compose.manager');
+
+/* What Simple Folders keeps about stacks that Compose Manager does not:
+ * colour and icon, and with the original a WebUI and the list's order. */
+defined('SF_STACKS')       || define('SF_STACKS', SF_CONFIG_DIR.'/stacks.json');
+
+/* Unraid's array state; the original refuses to run with it stopped. */
+defined('SF_EMHTTP_VAR')   || define('SF_EMHTTP_VAR', '/var/local/emhttp/var.ini');
+defined('SF_DOCKER')       || define('SF_DOCKER', '/usr/bin/docker');
+
 function sf_ensure_dirs(): void {
   foreach ([SF_CONFIG_DIR, SF_ICON_DIR, SF_RUN_DIR] as $dir) {
     if (!is_dir($dir)) @mkdir($dir, 0755, true);

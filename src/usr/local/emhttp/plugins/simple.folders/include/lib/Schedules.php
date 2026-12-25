@@ -14,7 +14,15 @@
  *       "restart": { "days": [1, 4], "time": "04:00" },
  *       "off":     { "stop": "01:00", "start": "07:00" },
  *       "update":  { "days": [1, 2, 3, 4, 5, 6, 7], "time": "03:00" } } },
- *     "folders": { "<folder id>": { the same parts, "skip": ["<name>"] } } }
+ *     "folders": { "<folder id>": { the same parts, "skip": ["<name>"] } },
+ *     "stacks":  { "<stack>": { the same parts, "skip": ["<name>"] } } }
+ *
+ * A stack is a Compose Manager stack, keyed by its folder under projects/
+ * (lib/Compose.php), and covers its containers as a folder covers its
+ * members. Its jobs go through Compose, not through Unraid's templates:
+ * restart and off hours stop and start the containers it covers, and an
+ * auto-update pulls their images and brings up what changed. A Compose
+ * container's own auto-update does the same for its one service.
  *
  * Days are ISO weekdays, 1 = Monday ... 7 = Sunday. A part that is off is
  * left out, and an entry with nothing on is not listed at all. Containers
@@ -153,10 +161,26 @@ function sf_folder_schedules_clean($raw): array {
   return $all;
 }
 
+/* The same for stacks, keyed by stack. */
+function sf_stack_schedules_clean($raw): array {
+  $all = [];
+  foreach ((array)$raw as $key => $schedule) {
+    try {
+      $clean = sf_schedule_normalise($schedule, true);
+      if ($clean !== null) $all[sf_clean_stack_key((string)$key)] = $clean;
+    } catch (InvalidArgumentException $e) {
+      /* drop: the key or a time is unusable */
+    }
+  }
+  ksort($all, SORT_NATURAL | SORT_FLAG_CASE);
+  return $all;
+}
+
 /* ------------------------------------------------------------------------
  * Load / save
  *
- * Both as ['containers' => [name => schedule], 'folders' => [id => schedule]].
+ * As ['containers' => [name => schedule], 'folders' => [id => schedule],
+ *     'stacks' => [stack => schedule]].
  * ---------------------------------------------------------------------- */
 
 function sf_schedules_load(): array {
@@ -165,18 +189,21 @@ function sf_schedules_load(): array {
   return [
     'containers' => sf_schedules_clean($raw['containers'] ?? []),
     'folders'    => sf_folder_schedules_clean($raw['folders'] ?? []),
+    'stacks'     => sf_stack_schedules_clean($raw['stacks'] ?? []),
   ];
 }
 
-/* Saves both maps and hands the new cron lines to cron. */
+/* Saves the maps and hands the new cron lines to cron. */
 function sf_schedules_save(array $all): bool {
   sf_ensure_dirs();
   $all = [
     'containers' => sf_schedules_clean($all['containers'] ?? []),
     'folders'    => sf_folder_schedules_clean($all['folders'] ?? []),
+    'stacks'     => sf_stack_schedules_clean($all['stacks'] ?? []),
   ];
   $payload = json_encode(
-    ['version' => SF_SCHEDULE_VERSION, 'containers' => (object)$all['containers'], 'folders' => (object)$all['folders']],
+    ['version' => SF_SCHEDULE_VERSION, 'containers' => (object)$all['containers'],
+     'folders' => (object)$all['folders'], 'stacks' => (object)$all['stacks']],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
   );
   if (!sf_write_atomic(SF_SCHEDULES, $payload."\n")) return false;
@@ -203,9 +230,9 @@ function sf_cron_line(string $time, string $days, string ...$args): string {
 }
 
 /* The whole cron file, or '' when nothing is scheduled. One line per
- * restart, two per off hours (stop, then start), for a container or a
- * folder, and one for each time an auto-update falls at, on every day any
- * of them is due: that run works out which are due that day.
+ * restart, two per off hours (stop, then start), for a container, a folder
+ * or a stack, and one for each time an auto-update falls at, on every day
+ * any of them is due: that run works out which are due that day.
  *
  * A container's own lines stay while a folder's schedule covers it; the
  * job skips it then. Which folder it is in can change without a save. */
@@ -229,6 +256,14 @@ function sf_schedules_cron_text(array $all): string {
     if (isset($s['off'])) {
       $lines[] = sf_cron_line($s['off']['stop'], '*', 'folder-stop', $id);
       $lines[] = sf_cron_line($s['off']['start'], '*', 'folder-start', $id);
+    }
+    $add($s['update'] ?? null);
+  }
+  foreach ($all['stacks'] ?? [] as $key => $s) {
+    if (isset($s['restart'])) $lines[] = sf_cron_line($s['restart']['time'], sf_cron_days($s['restart']['days']), 'stack-restart', (string)$key);
+    if (isset($s['off'])) {
+      $lines[] = sf_cron_line($s['off']['stop'], '*', 'stack-stop', (string)$key);
+      $lines[] = sf_cron_line($s['off']['start'], '*', 'stack-start', (string)$key);
     }
     $add($s['update'] ?? null);
   }
@@ -277,6 +312,34 @@ function sf_schedule_covered(string $id, array $folders, array $all): array {
   return array_values(array_filter($folders[$id]['members'] ?? [], fn($n) => !in_array($n, $skip, true)));
 }
 
+/* $stacks is what a job sees of Compose Manager's stacks, from the io's
+ * 'stacks': [stack => ['name' => ..., 'containers' => [names, in Compose's
+ * order], 'services' => [container name => service]]]. */
+
+/* The stack whose schedule covers this container, or null. */
+function sf_schedule_follows_stack(string $name, array $stacks, array $all): ?string {
+  foreach ($stacks as $key => $st) {
+    if (!in_array($name, $st['containers'], true)) continue;
+    $s = $all['stacks'][$key] ?? null;
+    return ($s !== null && !in_array($name, $s['skip'] ?? [], true)) ? (string)$key : null;
+  }
+  return null;
+}
+
+/* The containers a stack's schedule covers. */
+function sf_schedule_stack_covered(string $key, array $stacks, array $all): array {
+  $skip = $all['stacks'][$key]['skip'] ?? [];
+  return array_values(array_filter($stacks[$key]['containers'] ?? [], fn($n) => !in_array($n, $skip, true)));
+}
+
+/* The stack a container belongs to, as [stack, service], or null. */
+function sf_schedule_stack_of(string $name, array $stacks): ?array {
+  foreach ($stacks as $key => $st) {
+    if (in_array($name, $st['containers'], true)) return [(string)$key, (string)($st['services'][$name] ?? '')];
+  }
+  return null;
+}
+
 /* ------------------------------------------------------------------------
  * Running a job
  *
@@ -311,6 +374,7 @@ function sf_schedule_decide(string $job, ?array $ct): array {
  *
  *   restart|stop|start <container name>
  *   folder-restart|folder-stop|folder-start <folder id>
+ *   stack-restart|stack-stop|stack-start <stack>
  *   update <HH:MM>
  *
  *   $io['containers']()             -> [name => container]  (fresh each call)
@@ -323,6 +387,11 @@ function sf_schedule_decide(string $job, ?array $ct): array {
  *   $io['today']()                  -> ISO weekday when the job began
  *   $io['notify'](subject, text)    -> one Unraid notification
  *   $io['log'](line)
+ *   $io['stacks']()                 -> as above, Compose Manager's stacks
+ *   $io['compose'](stack, action, services)
+ *                                   -> ['ok' => bool, 'output' => text];
+ *                                      action restart|stop|start|pull|up,
+ *                                      services [] for the whole stack
  */
 function sf_schedule_run(string $job, string $arg, array $all, array $io): array {
   $done = [];
@@ -336,6 +405,10 @@ function sf_schedule_run(string $job, string $arg, array $all, array $io): array
     sf_schedule_run_folder(substr($job, 7), $arg, $all, $io, $say);
     return $done;
   }
+  if (strpos($job, 'stack-') === 0) {
+    sf_schedule_run_stack(substr($job, 6), $arg, $all, $io, $say);
+    return $done;
+  }
 
   $name = $arg;
   $s = $all['containers'][$name] ?? [];
@@ -344,6 +417,9 @@ function sf_schedule_run(string $job, string $arg, array $all, array $io): array
   $folders = $io['folders']();
   $fid = sf_schedule_follows($name, $folders, $all);
   if ($fid !== null) { $say("$job $name: set aside, the folder ".$folders[$fid]['name']."'s schedule covers it"); return $done; }
+  $stacks = isset($io['stacks']) ? $io['stacks']() : [];
+  $sid = sf_schedule_follows_stack($name, $stacks, $all);
+  if ($sid !== null) { $say("$job $name: set aside, the stack ".$stacks[$sid]['name']."'s schedule covers it"); return $done; }
 
   $cts = $io['containers']();
   [$action, $note] = sf_schedule_decide($job, $cts[$name] ?? null);
@@ -446,6 +522,79 @@ function sf_schedule_run_folder(string $job, string $id, array $all, array $io, 
   sf_schedule_failed($io, $subject, implode(' ', $text));
 }
 
+/* A stack's restart or off hours, over the containers its schedule covers,
+ * through Compose: it stops and starts them in the order their stack says
+ * (depends_on), which a container at a time could not. Off hours stop and
+ * start; nothing is removed or recreated. */
+function sf_schedule_run_stack(string $job, string $key, array $all, array $io, callable $say): void {
+  $s = $all['stacks'][$key] ?? [];
+  if (!isset($s[$job === 'restart' ? 'restart' : 'off'])) { $say("stack-$job $key: no longer scheduled, skipped"); return; }
+
+  $stacks = $io['stacks']();
+  if (!isset($stacks[$key])) { $say("stack-$job $key: no such stack, skipped"); return; }
+  $st = $stacks[$key];
+  $names = sf_schedule_stack_covered($key, $stacks, $all);
+  $cts = $io['containers']();
+
+  $in = fn(array $states) => array_values(array_filter($names, fn($n) => in_array($cts[$n]['state'] ?? '', $states, true)));
+  $targets = $job === 'restart' ? $in(['running']) : ($job === 'stop' ? $in(['running', 'paused']) : $in(['stopped']));
+  if (!$targets) {
+    $say($st['name'].': '.['restart' => 'nothing running, so nothing restarted', 'stop' => 'already stopped', 'start' => 'already running'][$job]);
+    return;
+  }
+
+  /* The whole stack when its schedule covers all of it and all of it is
+   * acted on; else the services of the containers it acts on. */
+  $whole = count($targets) === count($st['containers']);
+  $services = $whole ? [] : sf_schedule_services($targets, $st);
+  $answer = $io['compose']($key, $job, $services);
+
+  $after = $io['containers']();
+  $want = $job === 'stop' ? 'stopped' : 'running';
+  $failed = [];
+  foreach ($targets as $n) {
+    $state = $after[$n]['state'] ?? 'missing';
+    if ($state !== $want) $failed[$n] = $state;
+  }
+  /* A restart leaves them running either way: Compose's answer decides. */
+  if (!$failed && empty($answer['ok']) && $job === 'restart') foreach ($targets as $n) $failed[$n] = 'running, but Compose reported an error';
+
+  $did = ['restart' => 'restarted', 'stop' => 'stopped for its off hours', 'start' => 'started after its off hours'][$job];
+  foreach ($targets as $n) if (!isset($failed[$n])) $say($st['name'].": $n $did");
+  foreach ($failed as $n => $state) $say($st['name'].": $n failed, it is $state");
+  if (!$failed) return;
+
+  $at = $job === 'restart' ? $s['restart']['time'] : ($job === 'stop' ? $s['off']['stop'] : $s['off']['start']);
+  $one = count($failed) === 1;
+  $who = $one ? array_key_first($failed) : count($failed).' containers';
+  $subject = $who.' in '.$st['name'].' '.[
+    'restart' => "did not restart at $at",
+    'stop'    => ($one ? 'did not stop for its off hours' : 'did not stop for their off hours')." at $at",
+    'start'   => "did not start again at $at",
+  ][$job];
+  $text = [];
+  foreach ($failed as $n => $state) $text[] = $state === 'missing' ? "$n: Docker no longer lists it." : "$n: Docker reports it as $state.";
+  $tail = sf_schedule_output_tail((string)($answer['output'] ?? ''));
+  if (empty($answer['ok']) && $tail !== '') $text[] = 'Compose said: '.$tail;
+  sf_schedule_failed($io, $subject, implode(' ', $text));
+}
+
+/* The Compose services of some of a stack's containers, each once. */
+function sf_schedule_services(array $names, array $st): array {
+  $out = [];
+  foreach ($names as $n) {
+    $svc = (string)($st['services'][$n] ?? '');
+    if ($svc !== '' && !in_array($svc, $out, true)) $out[] = $svc;
+  }
+  return $out;
+}
+
+/* The last line or two of Compose's output, for a notification. */
+function sf_schedule_output_tail(string $output): string {
+  $lines = array_values(array_filter(array_map('trim', explode("\n", $output)), 'strlen'));
+  return mb_substr(implode(' ', array_slice($lines, -2)), 0, 300);
+}
+
 /* Every auto-update due at this time today: members of a folder whose
  * schedule covers them, in its start order, then containers on their own,
  * by name. Checked first; only those with a new version are updated. */
@@ -454,17 +603,39 @@ function sf_schedule_run_update(string $at, array $all, array $io, callable $say
   $dueAt = fn(?array $s) => isset($s['update']) && $s['update']['time'] === $at && in_array($today, $s['update']['days'], true);
 
   $folders = $io['folders']();
+  $stacks = isset($io['stacks']) ? $io['stacks']() : [];
   $names = [];
   foreach ($folders as $id => $f) {
     if ($dueAt($all['folders'][$id] ?? null)) array_push($names, ...sf_schedule_covered((string)$id, $folders, $all));
   }
   $own = [];
   foreach ($all['containers'] as $name => $s) {
-    if ($dueAt($s) && sf_schedule_follows((string)$name, $folders, $all) === null) $own[] = (string)$name;
+    if ($dueAt($s) && sf_schedule_follows((string)$name, $folders, $all) === null
+        && sf_schedule_follows_stack((string)$name, $stacks, $all) === null) $own[] = (string)$name;
   }
   natcasesort($own);
   $names = array_values(array_unique(array_merge($names, $own)));
-  if (!$names) { $say("auto-update at $at: nothing due today"); return; }
+
+  /* Compose containers update through their stack, not Unraid's templates:
+   * a stack's schedule covers its containers, and a Compose container due
+   * on its own (or in a folder) goes with its stack, for its service. */
+  $byStack = [];
+  foreach ($stacks as $key => $st) {
+    if ($dueAt($all['stacks'][$key] ?? null)) {
+      foreach (sf_schedule_stack_covered((string)$key, $stacks, $all) as $n) $byStack[$key][] = $n;
+    }
+  }
+  $names = array_values(array_filter($names, function ($n) use ($stacks, &$byStack) {
+    $of = sf_schedule_stack_of($n, $stacks);
+    if ($of === null) return true;
+    if (!in_array($n, $byStack[$of[0]] ?? [], true)) $byStack[$of[0]][] = $n;
+    return false;
+  }));
+
+  if (!$names && !$byStack) { $say("auto-update at $at: nothing due today"); return; }
+
+  foreach ($byStack as $key => $members) sf_schedule_update_stack((string)$key, $members, $stacks[$key], $at, $io, $say);
+  if (!$names) return;
 
   $io['check']();
   $cts = $io['containers']();
@@ -485,6 +656,40 @@ function sf_schedule_run_update(string $at, array $all, array $io, callable $say
       count($failed) === 1 ? array_key_first($failed)." did not update at $at" : count($failed)." containers did not update at $at",
       implode('. ', array_map(fn($n, $why) => "$n: $why", array_keys($failed), $failed)).'.');
   }
+}
+
+/* A stack's auto-update for some of its containers: their images are
+ * pulled, then those that were running are brought up, which recreates
+ * only a container whose image changed. One that was stopped stays
+ * stopped (off hours, say); it gets its new image when it next comes up. */
+function sf_schedule_update_stack(string $key, array $members, array $st, string $at, array $io, callable $say): void {
+  $before = $io['containers']();
+  $whole = count($members) === count($st['containers']);
+  $running = array_values(array_filter($members, fn($n) => ($before[$n]['state'] ?? '') === 'running'));
+  $runningAll = count($running) === count($st['containers']);
+
+  $pull = $io['compose']($key, 'pull', $whole ? [] : sf_schedule_services($members, $st));
+  $up = ['ok' => true, 'output' => ''];
+  if (!empty($pull['ok']) && $running) {
+    $up = $io['compose']($key, 'up', $runningAll ? [] : sf_schedule_services($running, $st));
+  }
+
+  $after = $io['containers']();
+  $renewed = array_values(array_filter($members, fn($n) => isset($before[$n], $after[$n]) && $before[$n]['id'] !== $after[$n]['id']));
+  $down = array_values(array_filter($running, fn($n) => ($after[$n]['state'] ?? 'missing') !== 'running'));
+
+  if (!empty($pull['ok']) && !empty($up['ok']) && !$down) {
+    $say('auto-update: '.$st['name'].': '.($renewed ? implode(', ', $renewed).' updated' : 'up to date'));
+    return;
+  }
+
+  $failedStep = empty($pull['ok']) ? 'pull' : 'up';
+  $say('auto-update: '.$st['name'].' failed at '.$failedStep.($down ? ', '.implode(', ', $down).' not running' : ''));
+  $text = [];
+  if ($down) $text[] = 'Not running after it: '.implode(', ', $down).'.';
+  $tail = sf_schedule_output_tail((string)(empty($pull['ok']) ? $pull['output'] : $up['output']));
+  if ($tail !== '') $text[] = 'Compose said: '.$tail;
+  sf_schedule_failed($io, $st['name']." did not update at $at", implode(' ', $text) ?: 'Compose reported an error.');
 }
 
 /* What Docker answered, when it was not plain success. Unraid's
