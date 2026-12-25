@@ -73,9 +73,9 @@ cat > "$BUILD/install/slack-desc" <<EOF
        |-----handy-ruler------------------------------------------------------|
 $PLUGIN: $PLUGIN (group Docker containers into folders)
 $PLUGIN:
-$PLUGIN: Adds folders to the Unraid Docker page. Group containers, fold them
-$PLUGIN: away behind a single row, and run start/stop/restart/pause/update
-$PLUGIN: across a whole folder in a defined order.
+$PLUGIN: Adds folders to the Unraid Docker page, and draws Compose Manager's
+$PLUGIN: stacks as folders on the Compose tab. Run start/stop/restart/update
+$PLUGIN: across a whole folder or stack in a defined order.
 $PLUGIN:
 $PLUGIN: Schedules for a container or a folder: restart on chosen days, stop
 $PLUGIN: for some hours every day, or update on the days and time you pick.
